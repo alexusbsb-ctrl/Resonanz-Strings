@@ -1,119 +1,252 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-using APVTS = juce::AudioProcessorValueTreeState;
-
-APVTS::ParameterLayout ResonanzProcessor::createLayout()
-{
-    std::vector<std::unique_ptr<juce::RangedAudioParameter>> p;
-    auto add = [&] (const char* id, const char* name, float def)
-    { p.push_back (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { id, 1 }, name, 0.0f, 1.0f, def)); };
-    add ("pluck", "Pluck Position", 0.15f);
-    add ("bright", "Brightness", 0.6f);
-    add ("decay", "Sustain", 0.6f);
-    add ("damp", "Damping", 0.3f);
-    add ("pickup", "Pickup Position", 0.2f);
-    add ("body", "Body Resonance", 0.4f);
-    add ("drive", "Drive", 0.35f);
-    add ("tone", "Tone", 0.6f);
-    add ("reverb", "Room", 0.2f);
-    add ("volume", "Volume", 0.7f);
-    return { p.begin(), p.end() };
-}
-
-ResonanzProcessor::ResonanzProcessor()
+ResonanzGuitarAudioProcessor::ResonanzGuitarAudioProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "PARAMS", createLayout())
+      apvts (*this, nullptr, "RESONANZ_PARAMS", createParameterLayout())
 {
-    for (int i = 0; i < 8; ++i) synth.addVoice (new GuitarVoice (gp));
-    synth.addSound (new GuitarSound());
+    pickPosParam        = apvts.getRawParameterValue ("pickPos");
+    pickupPosParam      = apvts.getRawParameterValue ("pickupPos");
+    brightnessParam     = apvts.getRawParameterValue ("brightness");
+    dampingParam        = apvts.getRawParameterValue ("damping");
+    sustainParam        = apvts.getRawParameterValue ("sustain");
+    stiffnessParam      = apvts.getRawParameterValue ("stiffness");
+    palmMuteParam       = apvts.getRawParameterValue ("palmMute");
+    driveParam          = apvts.getRawParameterValue ("drive");
+    toneParam           = apvts.getRawParameterValue ("tone");
+
+    playModeParam       = apvts.getRawParameterValue ("playMode");
+    strumDirParam       = apvts.getRawParameterValue ("strumDir");
+    strumSpeedParam     = apvts.getRawParameterValue ("strumSpeed");
+    strumHumanizeParam  = apvts.getRawParameterValue ("strumHumanize");
+    arpPatternParam     = apvts.getRawParameterValue ("arpPattern");
+    arpRateParam        = apvts.getRawParameterValue ("arpRate");
+    arpOctavesParam     = apvts.getRawParameterValue ("arpOctaves");
+    arpGateParam        = apvts.getRawParameterValue ("arpGate");
+
+    outputGainParam     = apvts.getRawParameterValue ("outputGain");
+    limiterCeilingParam = apvts.getRawParameterValue ("limiterCeiling");
+    limiterModeParam    = apvts.getRawParameterValue ("limiterMode");
 }
 
-bool ResonanzProcessor::isBusesLayoutSupported (const BusesLayout& l) const
+juce::AudioProcessorValueTreeState::ParameterLayout ResonanzGuitarAudioProcessor::createParameterLayout()
 {
-    auto o = l.getMainOutputChannelSet();
-    return o == juce::AudioChannelSet::stereo() || o == juce::AudioChannelSet::mono();
+    std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
+
+    // Physical Modeling Guitar
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "pickPos", 1 }, "Pick Position",
+        juce::NormalisableRange<float> (0.08f, 0.48f, 0.005f), 0.22f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "pickupPos", 1 }, "Pickup Position",
+        juce::NormalisableRange<float> (0.08f, 0.28f, 0.005f), 0.14f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "brightness", 1 }, "Brightness",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.65f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "damping", 1 }, "Damping",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.32f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "sustain", 1 }, "Sustain",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.72f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "stiffness", 1 }, "String Stiffness",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.20f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "palmMute", 1 }, "Palm Mute",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.0f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "drive", 1 }, "Amp Drive",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.24f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "tone", 1 }, "Tone",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.68f));
+
+    // Strumming & Arpeggio
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "playMode", 1 }, "Play Mode",
+        juce::StringArray { "Poly", "Strum", "Arpeggio" }, 0));
+
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "strumDir", 1 }, "Strum Direction",
+        juce::StringArray { "Down", "Up", "Alternate" }, 2));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "strumSpeed", 1 }, "Strum Speed (ms)",
+        juce::NormalisableRange<float> (5.0f, 90.0f, 0.5f), 26.0f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "strumHumanize", 1 }, "Humanize",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.25f));
+
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "arpPattern", 1 }, "Arp Pattern",
+        juce::StringArray { "Up", "Down", "Up-Down", "Random" }, 0));
+
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "arpRate", 1 }, "Arp Rate",
+        juce::StringArray { "1/4", "1/8", "1/8T", "1/16", "1/32" }, 3));
+
+    params.push_back (std::make_unique<juce::AudioParameterInt> (
+        juce::ParameterID { "arpOctaves", 1 }, "Arp Octaves", 1, 3, 1));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "arpGate", 1 }, "Arp Gate",
+        juce::NormalisableRange<float> (0.15f, 0.98f, 0.01f), 0.72f));
+
+    // Safety Output Stage
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "outputGain", 1 }, "Output Gain (dB)",
+        juce::NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "limiterCeiling", 1 }, "Safety Ceiling (dBFS)",
+        juce::NormalisableRange<float> (-6.0f, -0.1f, 0.1f), -0.3f));
+
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "limiterMode", 1 }, "Safety Limiter Mode",
+        juce::StringArray { "Limiter + Soft Clip", "Soft Clip Only", "Brickwall Limiter" }, 0));
+
+    return { params.begin(), params.end() };
 }
 
-void ResonanzProcessor::prepareToPlay (double sampleRate, int block)
+void ResonanzGuitarAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    sr = sampleRate;
-    synth.setCurrentPlaybackSampleRate (sampleRate);
-    juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) block, 1 };
-    bodyL.prepare (spec); bodyR.prepare (spec); toneL.prepare (spec); toneR.prepare (spec);
-    reverb.prepare ({ sampleRate, (juce::uint32) block, 2 });
-    updateParams();
+    engine.prepare (sampleRate, samplesPerBlock);
 }
 
-void ResonanzProcessor::updateParams()
+void ResonanzGuitarAudioProcessor::releaseResources()
 {
-    auto v = [&] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
-    gp.pluckPos = 0.05f + 0.45f * v ("pluck");
-    gp.brightness = v ("bright");
-    gp.decay = v ("decay");
-    gp.damping = v ("damp");
-    gp.pickupPos = 0.05f + 0.4f * v ("pickup");
-    gp.body = v ("body");
-    gp.drive = v ("drive");
-    gp.tone = v ("tone");
-
-    const float bodyGain = juce::Decibels::decibelsToGain (gp.body * 9.0f);
-    auto c1 = juce::dsp::IIR::Coefficients<float>::makePeakFilter (sr, 110.0, 1.2, bodyGain);
-    auto c2 = juce::dsp::IIR::Coefficients<float>::makePeakFilter (sr, 2400.0, 1.0, juce::Decibels::decibelsToGain (gp.body * 5.0f));
-    *bodyL.get<0>().coefficients = *c1; *bodyR.get<0>().coefficients = *c1;
-    *bodyL.get<1>().coefficients = *c2; *bodyR.get<1>().coefficients = *c2;
-    auto t = juce::dsp::IIR::Coefficients<float>::makeLowPass (sr, 1500.0 + gp.tone * 12000.0);
-    *toneL.coefficients = *t; *toneR.coefficients = *t;
-
-    juce::dsp::Reverb::Parameters rp;
-    rp.roomSize = 0.6f; rp.damping = 0.5f; rp.width = 1.0f;
-    rp.wetLevel = v ("reverb") * 0.5f; rp.dryLevel = 1.0f;
-    reverb.setParameters (rp);
+    engine.reset();
 }
 
-void ResonanzProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+bool ResonanzGuitarAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    juce::ScopedNoDenormals nd;
-    updateParams();
-    keyboardState.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);
+    const auto out = layouts.getMainOutputChannelSet();
+    return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
+}
+
+resonanz::dsp::SynthParams ResonanzGuitarAudioProcessor::readParameters() const noexcept
+{
+    resonanz::dsp::SynthParams p;
+    p.stringParams.pickPosition   = pickPosParam->load (std::memory_order_relaxed);
+    p.stringParams.pickupPosition = pickupPosParam->load (std::memory_order_relaxed);
+    p.stringParams.brightness     = brightnessParam->load (std::memory_order_relaxed);
+    p.stringParams.damping        = dampingParam->load (std::memory_order_relaxed);
+    p.stringParams.sustain        = sustainParam->load (std::memory_order_relaxed);
+    p.stringParams.stiffness      = stiffnessParam->load (std::memory_order_relaxed);
+    p.stringParams.palmMute       = palmMuteParam->load (std::memory_order_relaxed);
+
+    p.drive = driveParam->load (std::memory_order_relaxed);
+    p.tone  = toneParam->load (std::memory_order_relaxed);
+
+    p.performance.playMode       = static_cast<resonanz::dsp::PlayMode> (static_cast<int> (std::round (playModeParam->load (std::memory_order_relaxed))));
+    p.performance.strumDirection = static_cast<resonanz::dsp::StrumDirection> (static_cast<int> (std::round (strumDirParam->load (std::memory_order_relaxed))));
+    p.performance.strumSpeedMs   = strumSpeedParam->load (std::memory_order_relaxed);
+    p.performance.strumHumanize  = strumHumanizeParam->load (std::memory_order_relaxed);
+    p.performance.arpPattern     = static_cast<resonanz::dsp::ArpPattern> (static_cast<int> (std::round (arpPatternParam->load (std::memory_order_relaxed))));
+    p.performance.arpRate        = static_cast<resonanz::dsp::ArpRate> (static_cast<int> (std::round (arpRateParam->load (std::memory_order_relaxed))));
+    p.performance.arpOctaves     = static_cast<int> (std::round (arpOctavesParam->load (std::memory_order_relaxed)));
+    p.performance.arpGate        = arpGateParam->load (std::memory_order_relaxed);
+
+    p.outputGainDb     = outputGainParam->load (std::memory_order_relaxed);
+    p.limiterCeilingDb = limiterCeilingParam->load (std::memory_order_relaxed);
+    p.limiterMode      = static_cast<resonanz::dsp::LimiterMode> (static_cast<int> (std::round (limiterModeParam->load (std::memory_order_relaxed))));
+    return p;
+}
+
+void ResonanzGuitarAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
+{
+    // Protecao de hardware da CPU contra denormals (FTZ/DAZ) durante todo o processBlock
+    juce::ScopedNoDenormals noDenormals;
+
+    const int numSamples = buffer.getNumSamples();
+    const int numChannels = buffer.getNumChannels();
     buffer.clear();
-    synth.renderNextBlock (buffer, midi, 0, buffer.getNumSamples());
 
-    const float drive = 1.0f + gp.drive * 25.0f;
-    const float vol = apvts.getRawParameterValue ("volume")->load();
-    float peak = 0.0f;
-    for (int c = 0; c < buffer.getNumChannels(); ++c)
+    if (numSamples <= 0 || numChannels <= 0)
+        return;
+
+    const auto params = readParameters();
+
+    // Obtem BPM do host DAW (padrao 120 BPM caso nao disponivel)
+    double bpm = 120.0;
+    if (auto* playHead = getPlayHead())
     {
-        auto* d = buffer.getWritePointer (c);
-        auto& body = c == 0 ? bodyL : bodyR;
-        auto& tone = c == 0 ? toneL : toneR;
-        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        if (auto pos = playHead->getPosition())
         {
-            float x = d[i] * 0.6f;
-            x = body.get<0>().processSample (x);
-            x = body.get<1>().processSample (x);
-            x = std::tanh (x * drive) / std::tanh (drive) * (gp.drive > 0.01f ? 1.0f : 1.0f); // amp saturation
-            x = tone.processSample (x);
-            d[i] = x * vol;
-            peak = juce::jmax (peak, std::abs (d[i]));
+            if (auto hostBpm = pos->getBpm())
+            {
+                if (std::isfinite (*hostBpm) && *hostBpm >= 25.0 && *hostBpm <= 300.0)
+                    bpm = *hostBpm;
+            }
         }
     }
-    juce::dsp::AudioBlock<float> blk (buffer);
-    if (buffer.getNumChannels() == 2) reverb.process (juce::dsp::ProcessContextReplacing<float> (blk));
-    outputLevel.store (juce::jmax (peak, outputLevel.load() * 0.9f));
+
+    // Processa eventos MIDI recebidos da DAW
+    for (const auto metadata : midiMessages)
+    {
+        const auto msg = metadata.getMessage();
+        const int sampleOffset = std::clamp (metadata.samplePosition, 0, numSamples - 1);
+
+        if (msg.isNoteOn (false))
+        {
+            engine.pushNoteOn (sampleOffset, msg.getNoteNumber(), msg.getFloatVelocity(), params);
+        }
+        else if (msg.isNoteOff (true))
+        {
+            engine.pushNoteOff (sampleOffset, msg.getNoteNumber(), params);
+        }
+        else if (msg.isPitchWheel())
+        {
+            const float normWheel = (static_cast<float> (msg.getPitchWheelValue()) - 8192.0f) / 8192.0f;
+            engine.setPitchBendSemitones (normWheel * 2.0f);
+        }
+        else if (msg.isAllNotesOff() || msg.isAllSoundOff())
+        {
+            engine.allNotesOff();
+        }
+    }
+
+    float* left = buffer.getWritePointer (0);
+    float* right = (numChannels > 1) ? buffer.getWritePointer (1) : nullptr;
+
+    // Renderizacao do motor fisico + estagio de seguranca (SafetyOutputStage: NaN/Inf/denormals + Limiter/Clipper)
+    engine.renderBlock (left, right, numSamples, bpm, params);
+
+    // Garantia adicional para quaisquer canais extras alem de estereo
+    for (int ch = 2; ch < numChannels; ++ch)
+        buffer.clear (ch, 0, numSamples);
 }
 
-juce::AudioProcessorEditor* ResonanzProcessor::createEditor() { return new ResonanzEditor (*this); }
-
-void ResonanzProcessor::getStateInformation (juce::MemoryBlock& dest)
+juce::AudioProcessorEditor* ResonanzGuitarAudioProcessor::createEditor()
 {
-    if (auto xml = apvts.copyState().createXml()) copyXmlToBinary (*xml, dest);
+    return new ResonanzGuitarAudioProcessorEditor (*this);
 }
 
-void ResonanzProcessor::setStateInformation (const void* data, int size)
+void ResonanzGuitarAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (auto xml = getXmlFromBinary (data, size))
-        if (xml->hasTagName (apvts.state.getType())) apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    auto state = apvts.copyState();
+    std::unique_ptr<juce::XmlElement> xml (state.createXml());
+    copyXmlToBinary (*xml, destData);
 }
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new ResonanzProcessor(); }
+void ResonanzGuitarAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    std::unique_ptr<juce::XmlElement> xmlState (getXmlFromBinary (data, sizeInBytes));
+    if (xmlState != nullptr && xmlState->hasTagName (apvts.state.getType()))
+        apvts.replaceState (juce::ValueTree::fromXml (*xmlState));
+}
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new ResonanzGuitarAudioProcessor();
+}

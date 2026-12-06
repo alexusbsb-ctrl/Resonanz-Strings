@@ -1,144 +1,278 @@
 #include "PluginEditor.h"
-#include "BinaryData.h"
 
-namespace col
+namespace
 {
-    const juce::Colour bg (0xff0d0b0e), panel (0xff17141a), accent (0xffff6a1a), accent2 (0xffffc23a), text (0xffece6dc), dim (0xff7d7480);
+const juce::Colour kBgColor       { 0xff111317 };
+const juce::Colour kPanelColor    { 0xff191d24 };
+const juce::Colour kBorderColor   { 0xff2a303c };
+const juce::Colour kAccentColor   { 0xffe08a2e }; // Cobre / ambar de cordas de guitarra
+const juce::Colour kSafeGreen     { 0xff34c77b };
+const juce::Colour kTextPrimary   { 0xfff1f3f7 };
+const juce::Colour kTextSecondary { 0xff949eae };
 }
 
 ResonanzLookAndFeel::ResonanzLookAndFeel()
 {
-    setColour (juce::Label::textColourId, col::text);
-    setColour (juce::Slider::textBoxTextColourId, col::text);
-    setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff202630));
+    setColour (juce::ComboBox::outlineColourId, kBorderColor);
+    setColour (juce::ComboBox::textColourId, kTextPrimary);
+    setColour (juce::ComboBox::arrowColourId, kAccentColor);
+    setColour (juce::PopupMenu::backgroundColourId, juce::Colour (0xff1c212a));
+    setColour (juce::PopupMenu::textColourId, kTextPrimary);
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, kAccentColor.withAlpha (0.28f));
+    setColour (juce::Slider::textBoxTextColourId, kTextPrimary);
+    setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xff14181f));
+    setColour (juce::Slider::textBoxOutlineColourId, kBorderColor);
 }
 
-void ResonanzLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos,
-                                            float start, float end, juce::Slider&)
+void ResonanzLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
+                                            float sliderPosProportional, float rotaryStartAngle,
+                                            float rotaryEndAngle, juce::Slider&)
 {
-    auto b = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (6.0f);
-    const float r = juce::jmin (b.getWidth(), b.getHeight()) / 2.0f;
-    const auto c = b.getCentre();
-    const float ang = start + pos * (end - start);
+    const auto bounds = juce::Rectangle<float> (static_cast<float> (x), static_cast<float> (y),
+                                                static_cast<float> (width), static_cast<float> (height)).reduced (6.0f);
+    const float radius = std::min (bounds.getWidth(), bounds.getHeight()) * 0.5f;
+    const float cx = bounds.getCentreX();
+    const float cy = bounds.getCentreY();
+    const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
 
-    juce::Path track; track.addCentredArc (c.x, c.y, r, r, 0, start, end, true);
-    g.setColour (col::dim.withAlpha (0.35f));
-    g.strokePath (track, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    // Arco de fundo
+    juce::Path bgArc;
+    bgArc.addCentredArc (cx, cy, radius - 2.0f, radius - 2.0f, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
+    g.setColour (kBorderColor);
+    g.strokePath (bgArc, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-    juce::Path val; val.addCentredArc (c.x, c.y, r, r, 0, start, ang, true);
-    g.setGradientFill (juce::ColourGradient (col::accent, c.x - r, c.y, col::accent2, c.x + r, c.y, false));
-    g.strokePath (val, juce::PathStrokeType (3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    // Arco de valor ativo
+    juce::Path valArc;
+    valArc.addCentredArc (cx, cy, radius - 2.0f, radius - 2.0f, 0.0f, rotaryStartAngle, angle, true);
+    g.setColour (kAccentColor);
+    g.strokePath (valArc, juce::PathStrokeType (3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-    const float kr = r * 0.72f;
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2a2530), c.x, c.y - kr, juce::Colour (0xff121014), c.x, c.y + kr, false));
-    g.fillEllipse (c.x - kr, c.y - kr, kr * 2, kr * 2);
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.drawEllipse (c.x - kr, c.y - kr, kr * 2, kr * 2, 1.0f);
+    // Corpo do knob
+    const float knobR = radius * 0.72f;
+    g.setColour (juce::Colour (0xff232833));
+    g.fillEllipse (cx - knobR, cy - knobR, knobR * 2.0f, knobR * 2.0f);
+    g.setColour (juce::Colour (0xff373f4f));
+    g.drawEllipse (cx - knobR, cy - knobR, knobR * 2.0f, knobR * 2.0f, 1.0f);
 
-    juce::Path ptr; ptr.addRoundedRectangle (-1.5f, -kr + 4.0f, 3.0f, kr * 0.45f, 1.5f);
-    g.setColour (col::accent2);
-    g.fillPath (ptr, juce::AffineTransform::rotation (ang).translated (c));
+    // Ponteiro
+    juce::Path pointer;
+    const float pLen = knobR * 0.65f;
+    pointer.addRoundedRectangle (-1.4f, -knobR + 3.0f, 2.8f, pLen, 1.2f);
+    pointer.applyTransform (juce::AffineTransform::rotation (angle).translated (cx, cy));
+    g.setColour (kTextPrimary);
+    g.fillPath (pointer);
 }
 
-ResonanzEditor::ResonanzEditor (ResonanzProcessor& p)
-    : AudioProcessorEditor (&p), proc (p),
-      keyboard (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard)
+ResonanzGuitarAudioProcessorEditor::ResonanzGuitarAudioProcessorEditor (ResonanzGuitarAudioProcessor& p)
+    : AudioProcessorEditor (&p), processorRef (p)
 {
-    setLookAndFeel (&lnf);
-    guitar = juce::ImageCache::getFromMemory (BinaryData::guitar_jpg, BinaryData::guitar_jpgSize);
+    setLookAndFeel (&lookAndFeel);
 
-    const char* ids[]   = { "pluck", "bright", "decay", "damp", "pickup", "body", "drive", "tone", "reverb", "volume" };
-    const char* names[] = { "PLUCK", "BRIGHT", "SUSTAIN", "DAMP", "PICKUP", "BODY", "DRIVE", "TONE", "ROOM", "VOLUME" };
-    for (size_t i = 0; i < knobs.size(); ++i)
-    {
-        auto& k = knobs[i];
-        k.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        k.slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-        k.slider.setPopupDisplayEnabled (true, true, this);
-        addAndMakeVisible (k.slider);
-        k.label.setText (names[i], juce::dontSendNotification);
-        k.label.setJustificationType (juce::Justification::centred);
-        k.label.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        k.label.setColour (juce::Label::textColourId, col::dim.brighter (0.6f));
-        addAndMakeVisible (k.label);
-        k.att = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, ids[i], k.slider);
-    }
-    keyboard.setLowestVisibleKey (40);
-    keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, col::accent);
-    addAndMakeVisible (keyboard);
+    // Secao 1: Physical Modeling & Amp
+    initKnob (pickPosKnob,    "pickPos",    "Pick Pos");
+    initKnob (pickupPosKnob,  "pickupPos",  "Pickup");
+    initKnob (brightnessKnob, "brightness", "Bright");
+    initKnob (sustainKnob,    "sustain",    "Sustain");
+    initKnob (dampingKnob,    "damping",    "Damping");
+    initKnob (stiffnessKnob,  "stiffness",  "Stiff");
+    initKnob (palmMuteKnob,   "palmMute",   "Palm Mute");
+    initKnob (driveKnob,      "drive",      "Drive");
+    initKnob (toneKnob,       "tone",       "Tone");
 
-    setResizable (true, true);
-    setResizeLimits (900, 560, 1800, 1120);
-    setSize (1000, 620);
+    // Secao 2: Strumming & Arpeggio
+    initCombo (playModeBox, playModeLabel, playModeAtt, "playMode", "Play Mode", { "Poly", "Strum", "Arpeggio" });
+    initCombo (strumDirBox, strumDirLabel, strumDirAtt, "strumDir", "Strum Dir", { "Down", "Up", "Alternate" });
+    initKnob  (strumSpeedKnob,    "strumSpeed",    "Strum ms", " ms");
+    initKnob  (strumHumanizeKnob, "strumHumanize", "Humanize");
+
+    initCombo (arpPatternBox, arpPatternLabel, arpPatternAtt, "arpPattern", "Arp Pattern", { "Up", "Down", "Up-Down", "Random" });
+    initCombo (arpRateBox, arpRateLabel, arpRateAtt, "arpRate", "Arp Sync", { "1/4", "1/8", "1/8T", "1/16", "1/32" });
+    initKnob  (arpOctavesKnob, "arpOctaves", "Octaves");
+    initKnob  (arpGateKnob,    "arpGate",    "Arp Gate");
+
+    // Secao 3: Safety Output Stage
+    initKnob  (outputGainKnob,     "outputGain",     "Output", " dB");
+    initKnob  (limiterCeilingKnob, "limiterCeiling", "Ceiling", " dB");
+    initCombo (limiterModeBox, limiterModeLabel, limiterModeAtt, "limiterMode", "Safety Mode",
+               { "Limiter + Soft Clip", "Soft Clip Only", "Brickwall Limiter" });
+
+    setSize (880, 540);
     startTimerHz (30);
 }
 
-ResonanzEditor::~ResonanzEditor() { setLookAndFeel (nullptr); }
-
-void ResonanzEditor::timerCallback()
+ResonanzGuitarAudioProcessorEditor::~ResonanzGuitarAudioProcessorEditor()
 {
-    meter = meter * 0.8f + proc.outputLevel.load() * 0.2f;
-    repaint (getLocalBounds().removeFromTop (60));
+    stopTimer();
+    setLookAndFeel (nullptr);
 }
 
-void ResonanzEditor::paint (juce::Graphics& g)
+void ResonanzGuitarAudioProcessorEditor::initKnob (KnobControl& k, const juce::String& paramId, const juce::String& title, const juce::String& suffix)
 {
-    g.fillAll (col::bg);
-    auto b = getLocalBounds();
+    k.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 64, 18);
+    if (suffix.isNotEmpty())
+        k.slider.setTextValueSuffix (suffix);
+    addAndMakeVisible (k.slider);
 
-    // Header
-    auto header = b.removeFromTop (60).reduced (24, 0);
-    g.setColour (col::text);
-    g.setFont (juce::FontOptions (26.0f, juce::Font::bold));
-    g.drawText ("RESONANZ", header.removeFromLeft (170), juce::Justification::centredLeft);
-    g.setColour (col::accent);
-    g.setFont (juce::FontOptions (26.0f));
-    g.drawText ("GUITAR", header.removeFromLeft (120), juce::Justification::centredLeft);
-    g.setColour (col::dim);
-    g.setFont (juce::FontOptions (11.0f));
-    g.drawText ("PHYSICAL MODELING SYNTHESIS", header.removeFromLeft (240), juce::Justification::centredLeft);
+    k.label.setText (title, juce::dontSendNotification);
+    k.label.setJustificationType (juce::Justification::centred);
+    k.label.setColour (juce::Label::textColourId, kTextSecondary);
+    k.label.setFont (juce::Font (juce::FontOptions (12.0f)));
+    addAndMakeVisible (k.label);
 
-    auto m = header.removeFromRight (160).withSizeKeepingCentre (160, 6).toFloat();
-    g.setColour (col::panel.brighter (0.2f)); g.fillRoundedRectangle (m, 3.0f);
-    g.setGradientFill (juce::ColourGradient (col::accent, m.getX(), 0, col::accent2, m.getRight(), 0, false));
-    g.fillRoundedRectangle (m.withWidth (m.getWidth() * juce::jlimit (0.0f, 1.0f, meter)), 3.0f);
+    k.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
+        processorRef.getAPVTS(), paramId, k.slider);
+}
 
-    // Central guitar image
-    auto area = getLocalBounds().withTrimmedTop (60).withTrimmedBottom (90 + 110).reduced (24, 8).toFloat();
-    auto stage = area.reduced (140, 0);
-    g.setColour (col::panel); g.fillRoundedRectangle (stage, 14.0f);
-    if (guitar.isValid())
+void ResonanzGuitarAudioProcessorEditor::initCombo (juce::ComboBox& box, juce::Label& label,
+                                                    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>& att,
+                                                    const juce::String& paramId, const juce::String& title,
+                                                    const juce::StringArray& items)
+{
+    box.addItemList (items, 1);
+    addAndMakeVisible (box);
+
+    label.setText (title, juce::dontSendNotification);
+    label.setJustificationType (juce::Justification::centredLeft);
+    label.setColour (juce::Label::textColourId, kTextSecondary);
+    label.setFont (juce::Font (juce::FontOptions (12.0f)));
+    addAndMakeVisible (label);
+
+    att = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        processorRef.getAPVTS(), paramId, box);
+}
+
+void ResonanzGuitarAudioProcessorEditor::timerCallback()
+{
+    const float peak = processorRef.getOutputPeakLinear();
+    const float grDb = processorRef.getLimiterGainReductionDb();
+    smoothedPeak = (peak > smoothedPeak) ? peak : smoothedPeak * 0.86f;
+    smoothedGrDb = (grDb > smoothedGrDb) ? grDb : smoothedGrDb * 0.85f;
+    sanitizedCount = processorRef.getSanitizedFaultCount();
+    activeVoices = processorRef.getActiveVoiceCount();
+    repaint();
+}
+
+void ResonanzGuitarAudioProcessorEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (kBgColor);
+
+    // Cabecalho
+    auto header = getLocalBounds().removeFromTop (58);
+    g.setColour (juce::Colour (0xff151921));
+    g.fillRect (header);
+    g.setColour (kBorderColor);
+    g.drawHorizontalLine (header.getBottom() - 1, 0.0f, static_cast<float> (getWidth()));
+
+    g.setColour (kTextPrimary);
+    g.setFont (juce::Font (juce::FontOptions{}.withHeight (22.0f).withStyle ("Bold")));
+    g.drawText ("RESONANZ GUITAR", 20, 10, 260, 24, juce::Justification::centredLeft);
+
+    g.setColour (kAccentColor);
+    g.setFont (juce::Font (juce::FontOptions (12.0f)));
+    g.drawText ("PHYSICAL MODELING ELECTRIC GUITAR  |  VST3", 20, 34, 340, 16, juce::Justification::centredLeft);
+
+    // Badge de seguranca NaN / Denormal no cabecalho
+    const auto badgeRect = juce::Rectangle<int> (getWidth() - 330, 15, 310, 28);
+    g.setColour (juce::Colour (0xff192622));
+    g.fillRoundedRectangle (badgeRect.toFloat(), 6.0f);
+    g.setColour (kSafeGreen.withAlpha (0.55f));
+    g.drawRoundedRectangle (badgeRect.toFloat(), 6.0f, 1.0f);
+
+    g.setColour (kSafeGreen);
+    g.fillEllipse (static_cast<float> (badgeRect.getX() + 10), static_cast<float> (badgeRect.getCentreY() - 4), 8.0f, 8.0f);
+    g.setFont (juce::Font (juce::FontOptions (11.5f)));
+    g.drawText ("NaN/DENORMAL GUARD ON  |  VOICES: " + juce::String (activeVoices)
+                + "  |  FAULTS: " + juce::String (static_cast<juce::int64> (sanitizedCount)),
+                badgeRect.withTrimmedLeft (24), juce::Justification::centredLeft);
+
+    // Paineis de secoes
+    auto drawPanel = [&g] (juce::Rectangle<int> area, const juce::String& heading)
     {
-        juce::Path clip; clip.addRoundedRectangle (stage, 14.0f);
-        g.saveState(); g.reduceClipRegion (clip);
-        g.drawImage (guitar, stage, juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
-        g.setGradientFill (juce::ColourGradient (juce::Colours::transparentBlack, 0, stage.getCentreY(), col::bg.withAlpha (0.85f), 0, stage.getBottom(), false));
-        g.fillRect (stage);
-        g.restoreState();
-    }
-    g.setColour (col::accent.withAlpha (0.4f)); g.drawRoundedRectangle (stage, 14.0f, 1.0f);
+        g.setColour (kPanelColor);
+        g.fillRoundedRectangle (area.toFloat(), 8.0f);
+        g.setColour (kBorderColor);
+        g.drawRoundedRectangle (area.toFloat(), 8.0f, 1.0f);
 
-    // Knob panel
-    auto kp = getLocalBounds().withTrimmedBottom (90).removeFromBottom (110).reduced (24, 6).toFloat();
-    g.setColour (col::panel); g.fillRoundedRectangle (kp, 10.0f);
+        g.setColour (kAccentColor);
+        g.setFont (juce::Font (juce::FontOptions{}.withHeight (12.5f).withStyle ("Bold")));
+        g.drawText (heading, area.getX() + 14, area.getY() + 10, area.getWidth() - 28, 18, juce::Justification::centredLeft);
+    };
+
+    drawPanel ({ 16, 72, 848, 178 }, "PHYSICAL MODELING & ELECTRIC TONE");
+    drawPanel ({ 16, 264, 540, 260 }, "STRUMMING & ARPEGGIO ENGINE");
+    drawPanel ({ 570, 264, 294, 260 }, "SAFETY LIMITER / CLIPPER");
+
+    // Medidores de Output Peak e Limiter Gain Reduction no painel 3
+    const int meterX = 588;
+    const int meterW = 258;
+
+    // Output Peak bar
+    g.setColour (kTextSecondary);
+    g.setFont (juce::Font (juce::FontOptions (11.5f)));
+    g.drawText ("OUTPUT PEAK", meterX, 450, 120, 14, juce::Justification::centredLeft);
+    const auto peakBar = juce::Rectangle<float> (static_cast<float> (meterX), 466.0f, static_cast<float> (meterW), 10.0f);
+    g.setColour (juce::Colour (0xff0e1116));
+    g.fillRoundedRectangle (peakBar, 4.0f);
+    const float peakNorm = std::clamp (smoothedPeak, 0.0f, 1.0f);
+    g.setColour (peakNorm > 0.90f ? kAccentColor : kSafeGreen);
+    g.fillRoundedRectangle (peakBar.withWidth (peakBar.getWidth() * peakNorm), 4.0f);
+
+    // Gain Reduction bar
+    g.setColour (kTextSecondary);
+    g.drawText ("LIMITER GR: -" + juce::String (smoothedGrDb, 1) + " dB", meterX, 484, 180, 14, juce::Justification::centredLeft);
+    const auto grBar = juce::Rectangle<float> (static_cast<float> (meterX), 500.0f, static_cast<float> (meterW), 10.0f);
+    g.setColour (juce::Colour (0xff0e1116));
+    g.fillRoundedRectangle (grBar, 4.0f);
+    const float grNorm = std::clamp (smoothedGrDb / 12.0f, 0.0f, 1.0f);
+    g.setColour (juce::Colour (0xffe05d3a));
+    g.fillRoundedRectangle (grBar.withWidth (grBar.getWidth() * grNorm), 4.0f);
 }
 
-void ResonanzEditor::resized()
+void ResonanzGuitarAudioProcessorEditor::resized()
 {
-    auto b = getLocalBounds();
-    keyboard.setBounds (b.removeFromBottom (90).reduced (24, 8));
-    auto kp = b.removeFromBottom (110).reduced (34, 12);
-    auto mid = b.withTrimmedTop (60).reduced (24, 8);
+    auto placeKnob = [] (KnobControl& k, int x, int y, int w, int h)
+    {
+        k.label.setBounds (x, y, w, 16);
+        k.slider.setBounds (x, y + 18, w, h - 18);
+    };
 
-    // 4 knobs on left/right of the guitar (string + pickup), 6 in bottom row
-    auto left = mid.removeFromLeft (130), right = mid.removeFromRight (130);
-    auto place = [] (Knob& k, juce::Rectangle<int> r)
-    { k.label.setBounds (r.removeFromBottom (16)); k.slider.setBounds (r); };
-    const int lh = left.getHeight() / 2;
-    place (knobs[0], left.removeFromTop (lh).reduced (12));
-    place (knobs[1], left.reduced (12));
-    place (knobs[2], right.removeFromTop (lh).reduced (12));
-    place (knobs[3], right.reduced (12));
-    const int w = kp.getWidth() / 6;
-    for (size_t i = 4; i < 10; ++i) place (knobs[i], kp.removeFromLeft (w).reduced (8, 0));
+    // Linha superior: 9 knobs do Physical Model & Tone
+    KnobControl* topKnobs[9] = {
+        &pickPosKnob, &pickupPosKnob, &brightnessKnob, &sustainKnob, &dampingKnob,
+        &stiffnessKnob, &palmMuteKnob, &driveKnob, &toneKnob
+    };
+
+    const int topStartX = 28;
+    const int knobW = 88;
+    const int knobH = 112;
+    const int gapX = 4;
+    for (int i = 0; i < 9; ++i)
+        placeKnob (*topKnobs[i], topStartX + i * (knobW + gapX), 110, knobW, knobH);
+
+    // Painel 2: Strumming & Arpeggio
+    playModeLabel.setBounds (32, 298, 120, 16);
+    playModeBox.setBounds (32, 316, 152, 26);
+
+    strumDirLabel.setBounds (200, 298, 120, 16);
+    strumDirBox.setBounds (200, 316, 152, 26);
+
+    arpPatternLabel.setBounds (32, 356, 120, 16);
+    arpPatternBox.setBounds (32, 374, 152, 26);
+
+    arpRateLabel.setBounds (200, 356, 120, 16);
+    arpRateBox.setBounds (200, 374, 152, 26);
+
+    placeKnob (strumSpeedKnob,    370, 296, 84, 102);
+    placeKnob (strumHumanizeKnob, 460, 296, 84, 102);
+    placeKnob (arpOctavesKnob,    370, 408, 84, 102);
+    placeKnob (arpGateKnob,       460, 408, 84, 102);
+
+    // Painel 3: Output & Safety Limiter
+    limiterModeLabel.setBounds (588, 298, 200, 16);
+    limiterModeBox.setBounds (588, 316, 258, 26);
+
+    placeKnob (outputGainKnob,     598, 348, 110, 96);
+    placeKnob (limiterCeilingKnob, 726, 348, 110, 96);
 }

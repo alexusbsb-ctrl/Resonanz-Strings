@@ -1,36 +1,99 @@
 cmake_minimum_required(VERSION 3.22)
+
+# Garante que CMAKE_MSVC_RUNTIME_LIBRARY seja aplicado corretamente no Visual Studio / MSVC
+if(POLICY CMP0091)
+    cmake_policy(SET CMP0091 NEW)
+endif()
+
 project(ResonanzGuitar VERSION 1.0.0 LANGUAGES C CXX)
+
 set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-include(FetchContent)
-FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.4 GIT_SHALLOW TRUE)
-FetchContent_MakeAvailable(JUCE)
+# Linkagem estatica do runtime MSVC no Windows para evitar dependencia externa de vcruntime140.dll na DAW
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
 
-juce_add_plugin(ResonanzGuitar
-    COMPANY_NAME "Resonanz Audio"
-    BUNDLE_ID "com.resonanzaudio.resonanzguitar"
-    PLUGIN_MANUFACTURER_CODE Rsnz
-    PLUGIN_CODE RsGt
-    FORMATS VST3 Standalone
-    PRODUCT_NAME "Resonanz-Guitar"
-    IS_SYNTH TRUE
-    NEEDS_MIDI_INPUT TRUE
-    NEEDS_MIDI_OUTPUT FALSE
-    IS_MIDI_EFFECT FALSE
-    VST3_CATEGORIES Instrument Synth
-    COPY_PLUGIN_AFTER_BUILD FALSE)
+option(RESONANZ_BUILD_PLUGIN "Build the JUCE VST3 plugin" ON)
+option(RESONANZ_BUILD_TESTS "Build standalone C++17 DSP unit tests" ON)
 
-juce_add_binary_data(ResonanzAssets SOURCES Resources/guitar.jpg)
+if(RESONANZ_BUILD_PLUGIN)
+    include(FetchContent)
 
-juce_generate_juce_header(ResonanzGuitar)
+    FetchContent_Declare(
+        JUCE
+        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+        GIT_TAG 8.0.4
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(JUCE)
 
-target_sources(ResonanzGuitar PRIVATE
-    Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/GuitarVoice.cpp)
+    juce_add_plugin(ResonanzGuitar
+        COMPANY_NAME "Resonanz Audio"
+        PLUGIN_MANUFACTURER_CODE Rsnz
+        PLUGIN_CODE Rzgt
+        IS_SYNTH TRUE
+        NEEDS_MIDI_INPUT TRUE
+        NEEDS_MIDI_OUTPUT FALSE
+        IS_MIDI_EFFECT FALSE
+        EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE
+        FORMATS VST3
+        PRODUCT_NAME "Resonanz Guitar"
+        VST3_CATEGORIES Instrument Synth
+    )
 
-target_compile_definitions(ResonanzGuitar PUBLIC
-    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
+    target_sources(ResonanzGuitar
+        PRIVATE
+            Source/PluginProcessor.cpp
+            Source/PluginProcessor.h
+            Source/PluginEditor.cpp
+            Source/PluginEditor.h
+            Source/DSP/SafetyOutputStage.h
+            Source/DSP/PhysicalString.h
+            Source/DSP/ElectricGuitarAmp.h
+            Source/DSP/StrumArpEngine.h
+            Source/DSP/GuitarSynthEngine.h
+    )
 
-target_link_libraries(ResonanzGuitar PRIVATE ResonanzAssets
-    juce::juce_audio_utils juce::juce_dsp
-    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+    target_include_directories(ResonanzGuitar
+        PRIVATE
+            Source
+    )
+
+    target_compile_definitions(ResonanzGuitar
+        PUBLIC
+            JUCE_WEB_BROWSER=0
+            JUCE_USE_CURL=0
+            JUCE_VST3_CAN_REPLACE_VST2=0
+    )
+
+    target_link_libraries(ResonanzGuitar
+        PRIVATE
+            juce::juce_audio_utils
+            juce::juce_dsp
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_lto_flags
+            juce::juce_recommended_warning_flags
+    )
+endif()
+
+if(RESONANZ_BUILD_TESTS)
+    enable_testing()
+    add_executable(ResonanzGuitar_DspTests
+        Tests/DspSelfTest.cpp
+    )
+    target_include_directories(ResonanzGuitar_DspTests
+        PRIVATE
+            Source
+    )
+    if(MSVC)
+        target_compile_options(ResonanzGuitar_DspTests PRIVATE /W4)
+    else()
+        target_compile_options(ResonanzGuitar_DspTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME ResonanzGuitar_DspTests COMMAND ResonanzGuitar_DspTests)
+endif()
