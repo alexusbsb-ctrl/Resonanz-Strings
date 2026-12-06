@@ -1,43 +1,53 @@
-name: Build Windows VST3
+name: Build Resonanz Guitar VST3 (Windows Only)
 
 on:
   push:
+    branches: [ main, master ]
+    tags: [ "v*" ]
   pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
-  build:
-    # Pin to the Windows image that includes Visual Studio 2022.
-    runs-on: windows-2022
+  build-windows-vst3:
+    name: Windows x64 VST3 (MSVC)
+    runs-on: windows-latest
 
     steps:
-      - name: Checkout source
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show build tools
+      - name: Configure CMake (Visual Studio 2022 x64)
         shell: pwsh
         run: |
-          cmake --version
-          if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
-            Write-Host "MSVC will be selected by CMake's Visual Studio generator."
+          cmake -B build -G "Visual Studio 17 2022" -A x64 -DRESONANZ_BUILD_PLUGIN=ON -DRESONANZ_BUILD_TESTS=ON
+
+      - name: Build VST3 and DSP Tests (Release)
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --target ResonanzGuitar_VST3 ResonanzGuitar_DspTests --parallel
+
+      - name: Run DSP Safety & Engine Unit Tests
+        shell: pwsh
+        run: |
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Stage VST3 Bundle
+        shell: pwsh
+        run: |
+          $vst3Path = Get-ChildItem -Path "build\ResonanzGuitar_artefacts\Release\VST3" -Filter "*.vst3" | Select-Object -First 1
+          if (-not $vst3Path) {
+            throw "VST3 bundle nao encontrado na pasta de build."
           }
+          New-Item -ItemType Directory -Force -Path "dist\ResonanzGuitar-Windows-x64" | Out-Null
+          Copy-Item -Path $vst3Path.FullName -Destination "dist\ResonanzGuitar-Windows-x64\" -Recurse -Force
+          Copy-Item -Path "README.md" -Destination "dist\ResonanzGuitar-Windows-x64\" -Force
+          Compress-Archive -Path "dist\ResonanzGuitar-Windows-x64\*" -DestinationPath "dist\ResonanzGuitar-VST3-Windows-x64.zip" -Force
 
-      - name: Configure
-        run: cmake -S . -B build -A x64
-
-      - name: Build
-        run: cmake --build build --config Release --parallel
-
-      - name: Upload VST3
+      - name: Upload Windows VST3 Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Resonanz-Guitar-VST3-Windows
-          path: build/ResonanzGuitar_artefacts/Release/VST3/
+          name: ResonanzGuitar-VST3-Windows-x64
+          path: dist/ResonanzGuitar-VST3-Windows-x64.zip
           if-no-files-found: error
-
-      - name: Upload Standalone
-        uses: actions/upload-artifact@v4
-        with:
-          name: Resonanz-Guitar-Standalone-Windows
-          path: build/ResonanzGuitar_artefacts/Release/Standalone/
-          if-no-files-found: error
+          retention-days: 90
