@@ -245,7 +245,7 @@ void ResonanzGuitarAudioProcessorEditor::resized()
     constexpr int controlsOffset = 396;
     playSurface.setBounds (16, 72, 848, 382);
 
-    auto placeKnob = [] (KnobControl& k, int x, int y, int w, int h)
+    auto placeKnob = [controlsOffset] (KnobControl& k, int x, int y, int w, int h)
     {
         k.label.setBounds (x, y + controlsOffset, w, 16);
         k.slider.setBounds (x, y + controlsOffset + 18, w, h - 18);

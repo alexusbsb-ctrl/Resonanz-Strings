@@ -209,9 +209,9 @@ void ResonanzGuitarAudioProcessor::processBlock (juce::AudioBuffer<float>& buffe
 
     // Obtem BPM do host DAW (padrao 120 BPM caso nao disponivel)
     double bpm = 120.0;
-    if (auto* playHead = getPlayHead())
+    if (auto* audioPlayHead = getPlayHead())
     {
-        if (auto pos = playHead->getPosition())
+        if (auto pos = audioPlayHead->getPosition())
         {
             if (auto hostBpm = pos->getBpm())
             {
