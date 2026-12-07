@@ -62,6 +62,7 @@ public:
         strumArp.reset();
         safety.reset();
         blockEvents.clear();
+        stringVoiceIndices.fill (-1);
         triggerCounter = 0;
         pitchBendRatio = 1.0f;
     }
@@ -84,9 +85,21 @@ public:
         strumArp.handleNoteOff (sampleOffset, midiNote, params.performance, blockEvents);
     }
 
+    // Nota disparada pela interface, sem passar pelo capturador Strum/Arpeggio.
+    // stringIndex 0..5 reutiliza a mesma voz da corda; -1 e usado pelo piano.
+    void pushStringNoteOn (int sampleOffset, int stringIndex, int midiNote, float velocity, const SynthParams&)
+    {
+        if (midiNote < 0 || midiNote > 127 || ! std::isfinite (velocity))
+            return;
+        const int safeString = stringIndex >= 0 && stringIndex < 6 ? stringIndex : -1;
+        blockEvents.push_back ({ std::max (0, sampleOffset), midiNote,
+                                 std::clamp (velocity, 0.05f, 1.0f), true, safeString });
+    }
+
     void allNotesOff() noexcept
     {
         strumArp.reset();
+        stringVoiceIndices.fill (-1);
         for (auto& v : voices)
             v.release();
     }
@@ -117,7 +130,7 @@ public:
             {
                 const auto& ev = blockEvents[evIndex];
                 if (ev.isNoteOn)
-                    allocateAndTriggerVoice (ev.midiNote, ev.velocity, params.stringParams);
+                    allocateAndTriggerVoice (ev.midiNote, ev.velocity, params.stringParams, ev.stringIndex);
                 else
                     releaseVoiceForNote (ev.midiNote);
                 ++evIndex;
@@ -165,42 +178,66 @@ public:
     }
 
 private:
-    void allocateAndTriggerVoice (int midiNote, float velocity, const StringParams& stringParams) noexcept
+    void allocateAndTriggerVoice (int midiNote, float velocity, const StringParams& stringParams, int stringIndex = -1) noexcept
     {
-        // Reutiliza voz tocando a mesma nota para evitar acumulo excessivo na mesma corda
-        for (auto& v : voices)
+        int selected = -1;
+
+        // Uma nova palhetada na mesma corda substitui a vibracao anterior.
+        if (stringIndex >= 0 && stringIndex < 6)
         {
-            if (v.isActive() && v.getMidiNote() == midiNote)
+            const int previous = stringVoiceIndices[static_cast<std::size_t> (stringIndex)];
+            if (previous >= 0 && voices[static_cast<std::size_t> (previous)].isActive())
+                selected = previous;
+        }
+
+        // No fluxo MIDI/piano, reutiliza uma voz com a mesma nota.
+        if (selected < 0 && stringIndex < 0)
+        {
+            for (int index = 0; index < kNumVoices; ++index)
             {
-                v.setPitchBendRatio (pitchBendRatio);
-                v.trigger (midiNote, velocity, stringParams, ++triggerCounter);
-                return;
+                const auto& voice = voices[static_cast<std::size_t> (index)];
+                if (voice.isActive() && voice.getMidiNote() == midiNote)
+                {
+                    selected = index;
+                    break;
+                }
             }
         }
 
-        // Busca voz inativa
-        for (auto& v : voices)
+        if (selected < 0)
         {
-            if (! v.isActive())
+            for (int index = 0; index < kNumVoices; ++index)
+                if (! voices[static_cast<std::size_t> (index)].isActive())
+                {
+                    selected = index;
+                    break;
+                }
+        }
+
+        if (selected < 0)
+        {
+            selected = 0;
+            for (int index = 1; index < kNumVoices; ++index)
             {
-                v.setPitchBendRatio (pitchBendRatio);
-                v.trigger (midiNote, velocity, stringParams, ++triggerCounter);
-                return;
+                const auto& voice = voices[static_cast<std::size_t> (index)];
+                const auto& candidate = voices[static_cast<std::size_t> (selected)];
+                const bool released = ! voice.isHeld();
+                const bool candidateReleased = ! candidate.isHeld();
+                if ((released && ! candidateReleased)
+                    || (released == candidateReleased && voice.getAgeSamples() > candidate.getAgeSamples()))
+                    selected = index;
             }
         }
 
-        // Voice stealing: substitui a voz mais antiga (preferindo notas ja soltas)
-        PhysicalString* candidate = &voices[0];
-        for (auto& v : voices)
-        {
-            const bool vReleased = ! v.isHeld();
-            const bool cReleased = ! candidate->isHeld();
-            if ((vReleased && ! cReleased) || (vReleased == cReleased && v.getAgeSamples() > candidate->getAgeSamples()))
-                candidate = &v;
-        }
+        for (auto& mappedVoice : stringVoiceIndices)
+            if (mappedVoice == selected)
+                mappedVoice = -1;
+        if (stringIndex >= 0 && stringIndex < 6)
+            stringVoiceIndices[static_cast<std::size_t> (stringIndex)] = selected;
 
-        candidate->setPitchBendRatio (pitchBendRatio);
-        candidate->trigger (midiNote, velocity, stringParams, ++triggerCounter);
+        auto& voice = voices[static_cast<std::size_t> (selected)];
+        voice.setPitchBendRatio (pitchBendRatio);
+        voice.trigger (midiNote, velocity, stringParams, ++triggerCounter);
     }
 
     void releaseVoiceForNote (int midiNote) noexcept
@@ -214,6 +251,7 @@ private:
 
     double sampleRate = 44100.0;
     std::array<PhysicalString, kNumVoices> voices;
+    std::array<int, 6> stringVoiceIndices { -1, -1, -1, -1, -1, -1 };
     ElectricGuitarAmp ampL;
     ElectricGuitarAmp ampR;
     StrumArpEngine strumArp;

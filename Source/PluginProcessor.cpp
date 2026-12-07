@@ -29,6 +29,20 @@ ResonanzGuitarAudioProcessor::ResonanzGuitarAudioProcessor()
     limiterModeParam    = apvts.getRawParameterValue ("limiterMode");
 }
 
+void ResonanzGuitarAudioProcessor::queueUiNote (int stringIndex, int midiNote, float velocity) noexcept
+{
+    if (midiNote < 0 || midiNote > 127 || ! std::isfinite (velocity))
+        return;
+
+    int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+    uiNoteFifo.prepareToWrite (1, start1, size1, start2, size2);
+    if (size1 > 0)
+        uiNoteEvents[static_cast<std::size_t> (start1)] = { stringIndex, midiNote, velocity };
+    else if (size2 > 0)
+        uiNoteEvents[static_cast<std::size_t> (start2)] = { stringIndex, midiNote, velocity };
+    uiNoteFifo.finishedWrite (size1 + size2);
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout ResonanzGuitarAudioProcessor::createParameterLayout()
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
@@ -126,6 +140,7 @@ void ResonanzGuitarAudioProcessor::prepareToPlay (double sampleRate, int samples
 void ResonanzGuitarAudioProcessor::releaseResources()
 {
     engine.reset();
+    uiNoteFifo.reset();
 }
 
 bool ResonanzGuitarAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -176,6 +191,21 @@ void ResonanzGuitarAudioProcessor::processBlock (juce::AudioBuffer<float>& buffe
         return;
 
     const auto params = readParameters();
+
+    // Consome as notas das cordas e do teclado desenhados na interface.
+    int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+    uiNoteFifo.prepareToRead (uiNoteFifo.getNumReady(), start1, size1, start2, size2);
+    const auto dispatchUiNotes = [&] (int start, int size)
+    {
+        for (int index = 0; index < size; ++index)
+        {
+            const auto& event = uiNoteEvents[static_cast<std::size_t> (start + index)];
+            engine.pushStringNoteOn (0, event.stringIndex, event.midiNote, event.velocity, params);
+        }
+    };
+    dispatchUiNotes (start1, size1);
+    dispatchUiNotes (start2, size2);
+    uiNoteFifo.finishedRead (size1 + size2);
 
     // Obtem BPM do host DAW (padrao 120 BPM caso nao disponivel)
     double bpm = 120.0;

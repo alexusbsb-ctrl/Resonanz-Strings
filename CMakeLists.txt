@@ -5,7 +5,7 @@ if(POLICY CMP0091)
     cmake_policy(SET CMP0091 NEW)
 endif()
 
-project(ResonanzGuitar VERSION 1.0.0 LANGUAGES C CXX)
+project(ResonanzGuitar VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -38,7 +38,7 @@ if(RESONANZ_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT FALSE
         IS_MIDI_EFFECT FALSE
-        EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+        EDITOR_WANTS_KEYBOARD_FOCUS TRUE
         COPY_PLUGIN_AFTER_BUILD FALSE
         FORMATS VST3
         PRODUCT_NAME "Resonanz Guitar"
@@ -51,6 +51,9 @@ if(RESONANZ_BUILD_PLUGIN)
             Source/PluginProcessor.h
             Source/PluginEditor.cpp
             Source/PluginEditor.h
+            Source/ChordParser.h
+            Source/UI/PlaySurface.cpp
+            Source/UI/PlaySurface.h
             Source/DSP/SafetyOutputStage.h
             Source/DSP/PhysicalString.h
             Source/DSP/ElectricGuitarAmp.h
@@ -69,6 +72,10 @@ if(RESONANZ_BUILD_PLUGIN)
             JUCE_USE_CURL=0
             JUCE_VST3_CAN_REPLACE_VST2=0
     )
+
+    if(MSVC)
+        target_compile_options(ResonanzGuitar PRIVATE /utf-8)
+    endif()
 
     target_link_libraries(ResonanzGuitar
         PRIVATE
@@ -96,4 +103,18 @@ if(RESONANZ_BUILD_TESTS)
         target_compile_options(ResonanzGuitar_DspTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME ResonanzGuitar_DspTests COMMAND ResonanzGuitar_DspTests)
+
+    add_executable(ResonanzGuitar_ChordTests
+        Tests/ChordParserTests.cpp
+    )
+    target_include_directories(ResonanzGuitar_ChordTests
+        PRIVATE
+            Source
+    )
+    if(MSVC)
+        target_compile_options(ResonanzGuitar_ChordTests PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(ResonanzGuitar_ChordTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME ResonanzGuitar_ChordTests COMMAND ResonanzGuitar_ChordTests)
 endif()

@@ -3,6 +3,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "DSP/GuitarSynthEngine.h"
 
+#include <array>
+
 class ResonanzGuitarAudioProcessor final : public juce::AudioProcessor
 {
 public:
@@ -36,6 +38,9 @@ public:
 
     juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts; }
 
+    // Chamado apenas pela thread da interface; processBlock consome a fila lock-free.
+    void queueUiNote (int stringIndex, int midiNote, float velocity) noexcept;
+
     float getOutputPeakLinear() const noexcept { return engine.getSafetyStage().getPeakLinear(); }
     float getLimiterGainReductionDb() const noexcept { return engine.getSafetyStage().getGainReductionDb(); }
     uint64_t getSanitizedFaultCount() const noexcept { return engine.getSafetyStage().getSanitizedFaultCount(); }
@@ -46,8 +51,17 @@ public:
 private:
     resonanz::dsp::SynthParams readParameters() const noexcept;
 
+    struct UiNoteEvent
+    {
+        int stringIndex = -1;
+        int midiNote = 60;
+        float velocity = 0.8f;
+    };
+
     juce::AudioProcessorValueTreeState apvts;
     resonanz::dsp::GuitarSynthEngine engine;
+    juce::AbstractFifo uiNoteFifo { 256 };
+    std::array<UiNoteEvent, 256> uiNoteEvents {};
 
     // Ponteiros atomicos rapidos para leitura lock-free no processBlock
     std::atomic<float>* pickPosParam = nullptr;

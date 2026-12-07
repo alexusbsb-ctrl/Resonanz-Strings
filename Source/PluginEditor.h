@@ -2,6 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
+#include "UI/PlaySurface.h"
 
 class ResonanzLookAndFeel final : public juce::LookAndFeel_V4
 {
@@ -40,6 +41,7 @@ private:
 
     ResonanzGuitarAudioProcessor& processorRef;
     ResonanzLookAndFeel lookAndFeel;
+    ResonanzPlaySurface playSurface;
 
     // Secao 1: Physical Modeling & Tone
     KnobControl pickPosKnob, pickupPosKnob, brightnessKnob, dampingKnob, sustainKnob;

@@ -4,6 +4,14 @@
 
 ## Recursos principais
 
+### Nova versão 1.1 — área tocável integrada
+
+- **Braço de guitarra com seis cordas tocáveis**: arraste o mouse na vertical para palhetar, clique nas casas para trocar a nota e use as teclas `1`–`6` para tocar cada corda.
+- **Acordes prontos e digitados**: `Solta`, `Em`, `G`, `C`, `D`, `Am`, `E` e `A`, além do campo para digitar acordes como `F#m7`, `Bb`, `Csus4`, `Cadd9`, `G/B` e power chords (`5`). Os acordes digitados ficam disponíveis na lista **Salvos** até fechar o editor.
+- **Palhetada para baixo e para cima**, com a barra de espaço como atalho para a palhetada para baixo.
+- **Teclado de piano de E2 a E6**, tocável com clique ou arraste do mouse. A entrada MIDI da DAW continua funcionando normalmente, incluindo teclados controladores.
+- **Retrigger por corda**: tocar novamente a mesma corda substitui sua vibração anterior sem cortar as demais cordas.
+
 - **Physical Modeling de Guitarra Elétrica (`Source/DSP/PhysicalString.h`, `ElectricGuitarAmp.h`)**:
   - Linha de atraso fracionária com controle de posição da palheta (`Pick Position`), posição do captador magnético (`Pickup Position`), brilho (`Brightness`), sustentação (`Sustain`), amortecimento (`Damping`), rigidez de cordas de aço (`String Stiffness`) e abafamento de palma (`Palm Mute`).
   - Estágio de pré-amplificador elétrico com saturação assimétrica (`Drive`), controle passivo de `Tone` e modelagem sutil de gabinete 1x12.
@@ -22,7 +30,7 @@ O workflow `.github/workflows/build-windows.yml` está configurado **exclusivame
 
 1. Crie um repositório no GitHub e envie os arquivos deste projeto para a branch `main` (ou `master`).
 2. Acesse a aba **Actions** no GitHub — o workflow **Build Resonanz Guitar VST3 (Windows Only)** será iniciado automaticamente (também pode ser disparado manualmente em *Run workflow*).
-3. O pipeline baixa o JUCE `8.0.4` via CMake `FetchContent`, compila o `Resonanz Guitar.vst3` em modo `Release` com runtime MSVC estático (sem dependência externa de DLLs) e executa os testes unitários do motor DSP.
+3. O pipeline baixa o JUCE `8.0.4` via CMake `FetchContent`, compila o `Resonanz Guitar.vst3` em modo `Release` com runtime MSVC estático (sem dependência externa de DLLs) e executa os testes unitários do motor DSP e do interpretador de acordes.
 4. Ao finalizar, baixe o artefato **`ResonanzGuitar-VST3-Windows-x64`** na página do workflow.
 
 ## Instalação na DAW (Windows)

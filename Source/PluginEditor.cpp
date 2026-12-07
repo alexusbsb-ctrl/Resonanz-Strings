@@ -68,6 +68,11 @@ ResonanzGuitarAudioProcessorEditor::ResonanzGuitarAudioProcessorEditor (Resonanz
     : AudioProcessorEditor (&p), processorRef (p)
 {
     setLookAndFeel (&lookAndFeel);
+    addAndMakeVisible (playSurface);
+    playSurface.onPluck = [this] (int stringIndex, int midiNote, float velocity)
+    {
+        processorRef.queueUiNote (stringIndex, midiNote, velocity);
+    };
 
     // Secao 1: Physical Modeling & Amp
     initKnob (pickPosKnob,    "pickPos",    "Pick Pos");
@@ -97,7 +102,7 @@ ResonanzGuitarAudioProcessorEditor::ResonanzGuitarAudioProcessorEditor (Resonanz
     initCombo (limiterModeBox, limiterModeLabel, limiterModeAtt, "limiterMode", "Safety Mode",
                { "Limiter + Soft Clip", "Soft Clip Only", "Brickwall Limiter" });
 
-    setSize (880, 540);
+    setSize (880, 936);
     startTimerHz (30);
 }
 
@@ -187,6 +192,10 @@ void ResonanzGuitarAudioProcessorEditor::paint (juce::Graphics& g)
                 + "  |  FAULTS: " + juce::String (static_cast<juce::int64> (sanitizedCount)),
                 badgeRect.withTrimmedLeft (24), juce::Justification::centredLeft);
 
+    // Os controles originais ficam abaixo da nova area de cordas e teclado.
+    g.saveState();
+    g.addTransform (juce::AffineTransform::translation (0.0f, 396.0f));
+
     // Paineis de secoes
     auto drawPanel = [&g] (juce::Rectangle<int> area, const juce::String& heading)
     {
@@ -228,14 +237,18 @@ void ResonanzGuitarAudioProcessorEditor::paint (juce::Graphics& g)
     const float grNorm = std::clamp (smoothedGrDb / 12.0f, 0.0f, 1.0f);
     g.setColour (juce::Colour (0xffe05d3a));
     g.fillRoundedRectangle (grBar.withWidth (grBar.getWidth() * grNorm), 4.0f);
+    g.restoreState();
 }
 
 void ResonanzGuitarAudioProcessorEditor::resized()
 {
+    constexpr int controlsOffset = 396;
+    playSurface.setBounds (16, 72, 848, 382);
+
     auto placeKnob = [] (KnobControl& k, int x, int y, int w, int h)
     {
-        k.label.setBounds (x, y, w, 16);
-        k.slider.setBounds (x, y + 18, w, h - 18);
+        k.label.setBounds (x, y + controlsOffset, w, 16);
+        k.slider.setBounds (x, y + controlsOffset + 18, w, h - 18);
     };
 
     // Linha superior: 9 knobs do Physical Model & Tone
@@ -252,17 +265,17 @@ void ResonanzGuitarAudioProcessorEditor::resized()
         placeKnob (*topKnobs[i], topStartX + i * (knobW + gapX), 110, knobW, knobH);
 
     // Painel 2: Strumming & Arpeggio
-    playModeLabel.setBounds (32, 298, 120, 16);
-    playModeBox.setBounds (32, 316, 152, 26);
+    playModeLabel.setBounds (32, 298 + controlsOffset, 120, 16);
+    playModeBox.setBounds (32, 316 + controlsOffset, 152, 26);
 
-    strumDirLabel.setBounds (200, 298, 120, 16);
-    strumDirBox.setBounds (200, 316, 152, 26);
+    strumDirLabel.setBounds (200, 298 + controlsOffset, 120, 16);
+    strumDirBox.setBounds (200, 316 + controlsOffset, 152, 26);
 
-    arpPatternLabel.setBounds (32, 356, 120, 16);
-    arpPatternBox.setBounds (32, 374, 152, 26);
+    arpPatternLabel.setBounds (32, 356 + controlsOffset, 120, 16);
+    arpPatternBox.setBounds (32, 374 + controlsOffset, 152, 26);
 
-    arpRateLabel.setBounds (200, 356, 120, 16);
-    arpRateBox.setBounds (200, 374, 152, 26);
+    arpRateLabel.setBounds (200, 356 + controlsOffset, 120, 16);
+    arpRateBox.setBounds (200, 374 + controlsOffset, 152, 26);
 
     placeKnob (strumSpeedKnob,    370, 296, 84, 102);
     placeKnob (strumHumanizeKnob, 460, 296, 84, 102);
@@ -270,8 +283,8 @@ void ResonanzGuitarAudioProcessorEditor::resized()
     placeKnob (arpGateKnob,       460, 408, 84, 102);
 
     // Painel 3: Output & Safety Limiter
-    limiterModeLabel.setBounds (588, 298, 200, 16);
-    limiterModeBox.setBounds (588, 316, 258, 26);
+    limiterModeLabel.setBounds (588, 298 + controlsOffset, 200, 16);
+    limiterModeBox.setBounds (588, 316 + controlsOffset, 258, 26);
 
     placeKnob (outputGainKnob,     598, 348, 110, 96);
     placeKnob (limiterCeilingKnob, 726, 348, 110, 96);

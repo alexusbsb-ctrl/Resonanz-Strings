@@ -173,6 +173,25 @@ int main()
                "Arpeggio Up percorre notas em ordem ascendente e reinicia o ciclo");
     }
 
+    // 5) Cordas da interface: uma nova palhetada substitui a nota anterior da mesma corda.
+    {
+        GuitarSynthEngine engine;
+        engine.prepare (kSampleRate, kBlockSize);
+        SynthParams params;
+        engine.pushStringNoteOn (0, 0, 64, 0.85f, params);
+        engine.pushStringNoteOn (0, 0, 65, 0.85f, params);
+        engine.pushStringNoteOn (0, 1, 59, 0.85f, params);
+        std::vector<float> left (kBlockSize, 0.0f);
+        std::vector<float> right (kBlockSize, 0.0f);
+        engine.renderBlock (left.data(), right.data(), kBlockSize, 120.0, params);
+        check (engine.getActiveVoiceCount() == 2,
+               "Interface reutiliza a voz da mesma corda e mantem as outras cordas ativas");
+
+        engine.pushStringNoteOn (0, -1, 72, 0.85f, params);
+        engine.renderBlock (left.data(), right.data(), kBlockSize, 120.0, params);
+        check (engine.getActiveVoiceCount() == 3, "Teclado de piano dispara uma voz independente");
+    }
+
     std::cout << "Todos os testes DSP do Resonanz Guitar passaram com sucesso.\n";
     return 0;
 }

@@ -62,6 +62,8 @@ struct TriggerEvent
     int midiNote = 60;
     float velocity = 0.8f;
     bool isNoteOn = true;
+    // 0..5 identifica uma corda tocada na interface; -1 mantem o fluxo MIDI normal.
+    int stringIndex = -1;
 };
 
 /**
