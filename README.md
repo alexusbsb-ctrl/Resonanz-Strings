@@ -20,7 +20,7 @@ Teclado na tela + entrada MIDI de qualquer teclado controlador.
 2. A Action **Build Windows VST3** roda automaticamente (ou em Actions → Run workflow).
 3. Baixe o artefato `ResonanzViolin-VST3-Windows` e copie `Resonanz Violin.vst3` para `C:\Program Files\Common Files\VST3`.
 
-## Compilar localmente
+## Compilar localmente (Windows, com MSVC e Ninja)
 ```
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
