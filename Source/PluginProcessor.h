@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_dsp/juce_dsp.h>
 #include "BowedString.h"
 #include "SafetyLimiter.h"
 
@@ -63,5 +64,6 @@ public:
 private:
     juce::Synthesiser synth;
     rv::SafetyLimiter limiter;
+    juce::Reverb reverb;
     juce::SmoothedValue<float> outGain;
 };

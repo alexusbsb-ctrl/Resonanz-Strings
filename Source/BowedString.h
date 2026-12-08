@@ -131,7 +131,7 @@ private:
         vibPhase += vibRate / sampleRate;
         if (vibPhase >= 1.f) vibPhase -= 1.f;
         const float vibIn = std::min(1.f, env * 4.f);
-        const float vibrato = 0.0045f * vibDepth * vibIn
+        const float vibrato = 0.0080f * vibDepth * vibIn
                             * std::sin(6.2831853f * vibPhase);
         const float f = std::max(20.f, baseFreq * (1.f + vibrato));
 
@@ -176,7 +176,7 @@ private:
         float bodySignal = 0.f;
         for (auto& resonator : body)
             bodySignal += resonator.process(stringSignal);
-        const float bodyMix = 0.78f + 0.12f * bright;
+        const float bodyMix = 0.82f + 0.14f * bright;
         float out = (0.18f * stringSignal + bodyMix * bodySignal + bowTexture) * 0.95f;
 
         if (releasing && env < 1.0e-4f)

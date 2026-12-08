@@ -34,3 +34,9 @@ O JUCE 8 é baixado automaticamente pelo CMake.
 - Foram ajustadas as ressonâncias do corpo do violino e a resposta de contato do arco.
 - As alterações também se aplicam ao modo de vários violinos e à combinação Violino + Cello.
 - O algoritmo de geração sonora do Cello foi preservado; seus coeficientes de ressonância e sua rotina de processamento não foram modificados.
+
+
+## Atualização de timbre e reverb
+- O violino foi refinado com vibrato mais perceptível e maior presença das ressonâncias do corpo, tomando como referência auditiva o áudio SWAM Violin fornecido.
+- Foi adicionado reverb estéreo com controles `Reverb Mix` e `Reverb Room`. `Reverb Mix = 0` mantém o sinal seco e o efeito desligado.
+- O modelo de Cello e seus parâmetros físicos não foram alterados; o reverb é opcional e fica totalmente seco por padrão.

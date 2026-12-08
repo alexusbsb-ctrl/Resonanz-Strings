@@ -24,6 +24,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout ResonanzProcessor::createLay
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID{"gain",1}, "Volume (dB)", NormalisableRange<float>(-36.f, 12.f), -6.f));
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID{"ceiling",1}, "Teto Limiter (dB)", NormalisableRange<float>(-12.f, 0.f), -0.3f));
     p.push_back(std::make_unique<AudioParameterBool>(ParameterID{"clip",1}, "Soft Clipper", true));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID{"reverbMix",1}, "Reverb Mix", NormalisableRange<float>(0.f, 0.65f), 0.f));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID{"reverbRoom",1}, "Reverb Room", NormalisableRange<float>(0.1f, 1.f), 0.45f));
     return { p.begin(), p.end() };
 }
 
@@ -42,6 +44,16 @@ void ResonanzProcessor::prepareToPlay(double sr, int)
         if (auto* v = dynamic_cast<StringVoice*>(synth.getVoice(i))) v->prepare(sr);
     limiter.prepare(sr);
     outGain.reset(sr, 0.05);
+    reverb.setSampleRate(sr);
+    juce::Reverb::Parameters rp;
+    rp.roomSize = pv(apvts, "reverbRoom");
+    rp.damping = 0.42f;
+    rp.wetLevel = pv(apvts, "reverbMix");
+    rp.dryLevel = 1.0f - rp.wetLevel * 0.65f;
+    rp.width = 1.0f;
+    rp.freezeMode = 0.0f;
+    reverb.setParameters(rp);
+    reverb.reset();
 }
 
 void ResonanzProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -50,6 +62,17 @@ void ResonanzProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     buffer.clear();
     keyboardState.processNextMidiBuffer(midi, 0, buffer.getNumSamples(), true);
     synth.renderNextBlock(buffer, midi, 0, buffer.getNumSamples());
+
+    // Reverb is fully bypassed at Mix = 0, preserving the original dry signal.
+    juce::Reverb::Parameters rp;
+    rp.roomSize = pv(apvts, "reverbRoom");
+    rp.damping = 0.42f;
+    rp.wetLevel = pv(apvts, "reverbMix");
+    rp.dryLevel = 1.0f - rp.wetLevel * 0.65f;
+    rp.width = 1.0f;
+    rp.freezeMode = 0.0f;
+    reverb.setParameters(rp);
+    reverb.processStereo(buffer.getWritePointer(0), buffer.getWritePointer(1), buffer.getNumSamples());
 
     outGain.setTargetValue(juce::Decibels::decibelsToGain(pv(apvts, "gain")));
     for (int i = 0; i < buffer.getNumSamples(); ++i)

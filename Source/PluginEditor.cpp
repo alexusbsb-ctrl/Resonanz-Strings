@@ -11,7 +11,7 @@ ResonanzEditor::ResonanzEditor(ResonanzProcessor& p)
     clipAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.apvts, "clip", clip);
 
     const char* ids[] = {"ensCount","ensDelay","ensDetune","spread","pressure","position","bright",
-                         "vibRate","vibDepth","attack","release","gain","ceiling"};
+                         "vibRate","vibDepth","attack","release","gain","ceiling","reverbMix","reverbRoom"};
     for (auto* id : ids)
     {
         auto k = std::make_unique<Knob>();
@@ -28,7 +28,7 @@ ResonanzEditor::ResonanzEditor(ResonanzProcessor& p)
     keyboard.setAvailableRange(28, 100);
     keyboard.setLowestVisibleKey(36);
     addAndMakeVisible(keyboard);
-    setSize(900, 460);
+    setSize(1080, 500);
 }
 
 void ResonanzEditor::paint(juce::Graphics& g)
@@ -48,7 +48,7 @@ void ResonanzEditor::resized()
     modeBox.setBounds(460, 18, 220, 26);
     celloOct.setBounds(690, 12, 190, 20);
     clip.setBounds(690, 34, 190, 20);
-    const int cols = 7, w = 120, h = 105;
+    const int cols = 8, w = 130, h = 105;
     for (size_t i = 0; i < knobs.size(); ++i)
     {
         int c = (int) i % cols, r = (int) i / cols;
