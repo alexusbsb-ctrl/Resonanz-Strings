@@ -3,22 +3,36 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Inicializa o ambiente C++ do Visual Studio (MSVC) para o Ninja.
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Configure
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --parallel
+
       - name: Upload VST3
         uses: actions/upload-artifact@v4
         with:
           name: ResonanzViolin-VST3-Windows
           path: build/ResonanzViolin_artefacts/Release/VST3/
+          if-no-files-found: error
+
       - name: Upload Standalone
         uses: actions/upload-artifact@v4
         with:
           name: ResonanzViolin-Standalone-Windows
           path: build/ResonanzViolin_artefacts/Release/Standalone/
+          if-no-files-found: error
