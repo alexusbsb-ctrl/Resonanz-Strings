@@ -1,0 +1,28 @@
+# Resonanz Violin
+
+Instrumento VST3 de cordas friccionadas por **physical modeling** (guia de onda digital + modelo de fricção do arco + ressonâncias de corpo), para Windows.
+
+## Combinações
+- 1 Violino
+- 1 Cello
+- 1 Violino + 1 Cello (opção de cello uma oitava abaixo)
+- Vários Violinos (2 a 8), com **atraso em ms** entre os músicos, desafinação aleatória em cents e abertura estéreo
+
+## Controles
+Pressão e posição do arco, brilho, vibrato (velocidade/profundidade), ataque, release, volume, teto do limiter e soft clipper.
+Teclado na tela + entrada MIDI de qualquer teclado controlador.
+
+## Proteção de saída
+`ScopedNoDenormals` no processBlock, sanitização de NaN/Inf e denormais por amostra, limiter de pico (ataque instantâneo), soft clipper (tanh) e teto rígido. Cada corda se reinicia sozinha se gerar valor inválido.
+
+## Compilar no GitHub (somente Windows)
+1. Crie um repositório e envie estes arquivos.
+2. A Action **Build Windows VST3** roda automaticamente (ou em Actions → Run workflow).
+3. Baixe o artefato `ResonanzViolin-VST3-Windows` e copie `Resonanz Violin.vst3` para `C:\Program Files\Common Files\VST3`.
+
+## Compilar localmente
+```
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+```
+O JUCE 8 é baixado automaticamente pelo CMake.
