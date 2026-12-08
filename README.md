@@ -26,3 +26,11 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ```
 O JUCE 8 é baixado automaticamente pelo CMake.
+
+
+## Atualização do modelo de violino
+
+- O violino agora usa uma excitação de arco não linear com comportamento stick-slip, para produzir harmônicos e ataque mais característicos de cordas friccionadas.
+- Foram ajustadas as ressonâncias do corpo do violino e a resposta de contato do arco.
+- As alterações também se aplicam ao modo de vários violinos e à combinação Violino + Cello.
+- O algoritmo de geração sonora do Cello foi preservado; seus coeficientes de ressonância e sua rotina de processamento não foram modificados.
