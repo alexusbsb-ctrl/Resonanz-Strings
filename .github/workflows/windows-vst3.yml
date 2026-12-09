@@ -1,0 +1,43 @@
+name: Resonanz Strings - Windows VST3
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows-vst3:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configure Windows x64
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
+      - name: Build VST3 and DSP tests
+        run: cmake --build build --config Release --target ResonanzStrings_VST3 ResonanzCoreTests --parallel 2
+      - name: Run DSP tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package VST3 bundle
+        shell: pwsh
+        run: |
+          $bundle = "build/ResonanzStrings_artefacts/Release/VST3/Resonanz Strings.vst3"
+          if (!(Test-Path "$bundle/Contents/x86_64-win/Resonanz Strings.vst3")) {
+            throw "The Windows x64 VST3 binary is missing."
+          }
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item -LiteralPath $bundle -Destination package -Recurse
+          Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md -Destination package
+          Copy-Item third_party/stk/LICENSE -Destination package/STK-LICENSE.txt
+          Compress-Archive -Path package/* -DestinationPath Resonanz-Strings-Windows-x64.zip
+      - name: Upload Windows release
+        uses: actions/upload-artifact@v4
+        with:
+          name: Resonanz-Strings-Windows-x64
+          path: Resonanz-Strings-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
