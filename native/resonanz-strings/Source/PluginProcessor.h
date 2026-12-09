@@ -1,5 +1,11 @@
 #pragma once
-#include <JuceHeader.h>
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_dsp/juce_dsp.h>
+#include <array>
+#include <atomic>
+#include <memory>
+#include <cmath>
+#include <algorithm>
 #include "ViolinModel.h"
 #include "OutputSafety.h"
 
