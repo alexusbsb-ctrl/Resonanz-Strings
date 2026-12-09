@@ -1,3 +1,4 @@
+#include "JuceHeader.h" // Generated JUCE module and plugin metadata definitions.
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
@@ -124,7 +125,7 @@ int ResonanzStringsProcessor::exportDawPresets(juce::File& folder) {
                  .getChildFile("VST3 Presets").getChildFile(JucePlugin_Manufacturer).getChildFile(JucePlugin_Name);
     if (! folder.createDirectory()) return 0;
     // JUCE VST3 component class ID: ABCDEF01 9182FAEB <manufacturer code> <plugin code>.
-    const auto classId = (juce::String("ABCDEF019182FAEB") + juce::String::toHexString((juce::uint32) JucePlugin_PluginManufacturerCode).paddedLeft('0', 8)
+    const auto classId = (juce::String("ABCDEF019182FAEB") + juce::String::toHexString((juce::uint32) JucePlugin_ManufacturerCode).paddedLeft('0', 8)
                           + juce::String::toHexString((juce::uint32) JucePlugin_PluginCode).paddedLeft('0', 8)).toUpperCase();
     juce::MemoryBlock original; getStateInformation(original);
     int written = 0;

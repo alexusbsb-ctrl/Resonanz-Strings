@@ -56,3 +56,10 @@ g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -ISource tests/DSPTests.cpp -o dsp-t
 ## Licenças
 
 JUCE 8 usa licenciamento comercial ou AGPLv3, conforme os termos oficiais: https://juce.com/legal/juce-8-licence/ . Para distribuição proprietária/comercial, obtenha uma licença JUCE compatível; para distribuição sob AGPL, cumpra suas exigências, inclusive código-fonte e avisos. Os arquivos JUCE baixados não são incluídos neste ZIP. Revise também os termos do VST3 SDK incluído pelo JUCE. Este projeto não atribui uma licença de distribuição aos seus arquivos originais: o titular deve definir a licença antes de publicar/distribuir. Nenhuma chave, conta ou licença é fornecida.
+
+
+## Atualização da interface e compilação
+
+- A arte `Resources/ResonanzStringsArtwork.png` é incorporada ao binário VST3 por `juce_add_binary_data`; não é necessário distribuir a imagem separadamente.
+- A interface exibe a arte na faixa superior e mantém os controles de síntese, presets, teclado MIDI e medidor de saída.
+- A exportação de presets usa `JucePlugin_ManufacturerCode` (nome correto da macro JUCE) e `JucePlugin_PluginCode`, com `JuceHeader.h` incluído para disponibilizar as definições geradas.

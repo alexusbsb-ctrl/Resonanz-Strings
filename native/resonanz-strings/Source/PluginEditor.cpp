@@ -1,10 +1,13 @@
 #include "PluginEditor.h"
+#include <BinaryData.h>
 namespace palette {
 const juce::Colour background { 0xff17191b }, panel { 0xff25282b }, text { 0xfff0f1f2 };
 const juce::Colour muted { 0xffa8adb3 }, accent { 0xffc45566 }, safe { 0xff80c8ad };
 }
 ResonanzStringsEditor::ResonanzStringsEditor(ResonanzStringsProcessor& p)
     : AudioProcessorEditor(&p), processor(p), keyboard(p.keyboard, juce::MidiKeyboardComponent::horizontalKeyboard) {
+    artwork = juce::ImageCache::getFromMemory(BinaryData::ResonanzStringsArtwork_png,
+                                               BinaryData::ResonanzStringsArtwork_pngSize);
     theme.setColour(juce::Slider::rotarySliderFillColourId, palette::accent);
     theme.setColour(juce::Slider::rotarySliderOutlineColourId, palette::panel);
     theme.setColour(juce::Slider::thumbColourId, palette::text);
@@ -66,41 +69,59 @@ ResonanzStringsEditor::ResonanzStringsEditor(ResonanzStringsProcessor& p)
     };
     level.setJustificationType(juce::Justification::centredRight);
     level.setColour(juce::Label::textColourId, palette::safe); addAndMakeVisible(level);
-    setResizable(true, true); setResizeLimits(760, 480, 1120, 680);
-    setSize(900, 540); startTimerHz(24);
+    setResizable(true, true); setResizeLimits(820, 700, 1120, 900);
+    setSize(900, 760); startTimerHz(24);
 }
 ResonanzStringsEditor::~ResonanzStringsEditor() { stopTimer(); setLookAndFeel(nullptr); }
 void ResonanzStringsEditor::paint(juce::Graphics& g) {
     g.fillAll(palette::background);
-    g.setColour(palette::accent); g.fillRect(28, 30, 3, 60);
-    g.setColour(palette::text); g.setFont(juce::FontOptions(32.0f));
-    g.drawText("Resonanz Strings", 44, 27, getWidth() - 72, 42, juce::Justification::centredLeft);
-    g.setColour(palette::muted); g.setFont(juce::FontOptions(13.0f));
+
+    // Main product artwork is embedded in the VST3 binary via JUCE BinaryData.
+    const juce::Rectangle<int> banner(28, 18, getWidth() - 56, 292);
+    g.setColour(palette::panel);
+    g.fillRoundedRectangle(banner.toFloat(), 8.0f);
+    if (artwork.isValid()) {
+        const int sourceWidth = artwork.getWidth();
+        const int sourceHeight = juce::jmin(artwork.getHeight(),
+            juce::roundToInt(static_cast<float>(sourceWidth) * banner.getHeight() / banner.getWidth()));
+        const int sourceY = juce::jmax(0, (artwork.getHeight() - sourceHeight) / 2);
+        g.saveState();
+        g.reduceClipRegion(banner);
+        g.drawImage(artwork, banner.getX(), banner.getY(), banner.getWidth(), banner.getHeight(),
+                    0, sourceY, sourceWidth, sourceHeight);
+        g.restoreState();
+    } else {
+        g.setColour(palette::text);
+        g.setFont(juce::FontOptions(30.0f));
+        g.drawText("Resonanz Strings", banner, juce::Justification::centred);
+    }
+
+    g.setColour(palette::panel);
+    g.drawHorizontalLine(392, 28.0f, static_cast<float>(getWidth() - 28));
+    g.setColour(palette::muted);
+    g.setFont(juce::FontOptions(12.0f));
     const auto& instrument = resonanz::instruments[static_cast<std::size_t>(processor.getCurrentProgram())];
-    g.drawText(juce::String(instrument.family) + "  /  " + juce::String(instrument.name), 46, 73, getWidth() - 500, 22, juce::Justification::centredLeft);
-    g.setColour(palette::accent); g.setFont(juce::FontOptions(11.0f));
-    g.drawText("PRESET / INSTRUMENT (8)", getWidth() - 420, 40, 300, 16, juce::Justification::centredLeft);
-    g.setColour(palette::panel); g.drawHorizontalLine(118, 28.0f, static_cast<float>(getWidth() - 28));
-    g.setColour(palette::muted); g.setFont(juce::FontOptions(12.0f));
-    g.drawText("PLAY WITH MOUSE  /  MIDI CONTROLLER", 30, getHeight() - 132, 330, 24, juce::Justification::centredLeft);
+    g.drawText(juce::String(instrument.family) + "  /  " + juce::String(instrument.name),
+               30, getHeight() - 126, 300, 20, juce::Justification::centredLeft);
     g.setColour(palette::safe);
-    g.drawText("SAFETY  /  -1 dBFS", getWidth() - 245, getHeight() - 132, 215, 24, juce::Justification::centredRight);
+    g.drawText("OUTPUT SAFETY  /  -1 dBFS", getWidth() - 260, getHeight() - 126,
+               230, 20, juce::Justification::centredRight);
 }
 void ResonanzStringsEditor::resized() {
     const int width = (getWidth() - 56) / 7;
-    const int top = 150;
-    const int height = std::max(130, getHeight() - 320);
+    const int top = 448;
+    const int knobHeight = juce::jmax(120, getHeight() - 560);
     for (std::size_t i = 0; i < knobs.size(); ++i) {
         const int x = 28 + static_cast<int>(i) * width;
         labels[i].setBounds(x, top - 22, width, 24);
-        knobs[i].setBounds(x + 3, top + 8, width - 6, height);
+        knobs[i].setBounds(x + 3, top + 8, width - 6, knobHeight);
     }
-    keyboard.setBounds(28, getHeight() - 101, getWidth() - 56, 76);
-    level.setBounds(getWidth() - 230, 14, 198, 22);
-    previous.setBounds(getWidth() - 420, 58, 32, 30);
-    preset.setBounds(getWidth() - 384, 58, 300, 30);
-    next.setBounds(getWidth() - 80, 58, 32, 30);
-    showInDaw.setBounds(getWidth() - 420, 92, 372, 22);
+    keyboard.setBounds(28, getHeight() - 96, getWidth() - 56, 72);
+    level.setBounds(30, 320, 220, 22);
+    previous.setBounds(getWidth() - 420, 316, 32, 30);
+    preset.setBounds(getWidth() - 384, 316, 300, 30);
+    next.setBounds(getWidth() - 80, 316, 32, 30);
+    showInDaw.setBounds(getWidth() - 420, 352, 372, 22);
 }
 void ResonanzStringsEditor::step(int delta) {
     const int count = processor.getNumPrograms();

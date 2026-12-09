@@ -25,6 +25,10 @@ juce_add_plugin(ResonanzStrings
     VST3_CATEGORIES Instrument Synth
     COPY_PLUGIN_AFTER_BUILD FALSE)
 juce_generate_juce_header(ResonanzStrings)
+
+# Embed the product artwork in the plugin binary (no external image dependency).
+juce_add_binary_data(ResonanzStringsAssets
+    SOURCES Resources/ResonanzStringsArtwork.png)
 target_sources(ResonanzStrings PRIVATE
     Source/PluginProcessor.cpp Source/PluginProcessor.h
     Source/PluginEditor.cpp Source/PluginEditor.h
@@ -33,6 +37,7 @@ target_compile_definitions(ResonanzStrings PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(ResonanzStrings PRIVATE
     juce::juce_audio_utils juce::juce_dsp
+    ResonanzStringsAssets
     PUBLIC juce::juce_recommended_config_flags
     juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 include(CTest)
