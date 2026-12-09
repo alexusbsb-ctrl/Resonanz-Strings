@@ -30,7 +30,7 @@ ResonanzStringsEditor::ResonanzStringsEditor(ResonanzStringsProcessor& p)
     }
     keyboard.setAvailableRange(48, 96); keyboard.setLowestVisibleKey(55);
     keyboard.setKeyWidth(23.0f); keyboard.setMidiChannel(1);
-    keyboard.setTooltip("Play notes by clicking the keys, or connect a MIDI keyboard/controller.");
+    // MidiKeyboardComponent nesta versão do JUCE não oferece setTooltip().
     keyboard.setColour(juce::MidiKeyboardComponent::keyDownOverlayColourId, palette::accent.withAlpha(0.65f));
     addAndMakeVisible(keyboard);
     level.setJustificationType(juce::Justification::centredRight);
