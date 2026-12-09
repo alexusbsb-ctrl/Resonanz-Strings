@@ -1,7 +1,7 @@
 # Resonanz Strings
 
 Instrumento VST3 de violino e cello por modelagem física, para **Windows x64**.
-Versão 1.0.0. C++17, JUCE 8.0.6 e Synthesis ToolKit (STK) 4.6.2.
+Versão 1.0.0 com teclado virtual. C++17, JUCE 8.0.6 e Synthesis ToolKit (STK) 4.6.2.
 
 ## Conteúdo
 
@@ -15,10 +15,39 @@ Versão 1.0.0. C++17, JUCE 8.0.6 e Synthesis ToolKit (STK) 4.6.2.
 - Pressão e posição do arco, vibrato, ataque, release e ganho de saída automatizáveis.
   Selecionar instrumento afeta as próximas notas; as já ativas conservam seu corpo.
 - Saída mono ou estéreo; estado de parâmetros salvo pela DAW.
+- Piano virtual por mouse, teclado do PC e indicação das notas recebidas do controlador MIDI.
 - Segurança sempre ativa no **fim de processBlock**: ScopedNoDenormals, limpeza de
   NaN/Inf e valores menores que 1e-20, limiter de pico estéreo vinculado com ataque
   instantâneo e release de 80 ms, soft clipper e teto final de **-1 dBFS**.
   Não há bypass da proteção. Não é limiter true-peak: picos entre amostras não são medidos.
+
+## Tocar com o teclado virtual
+
+O piano aparece abaixo dos controles, preservando todos os parâmetros existentes.
+
+- **Controlador MIDI:** na DAW, escolha seu controlador como entrada da pista,
+  arme a pista e habilite o monitoramento MIDI conforme a DAW. O VST3 recebe
+  MIDI pela DAW, não abre diretamente a porta USB. Os 16 canais são aceitos;
+  notas recebidas acendem no piano. Sustain e pitch bend continuam funcionando.
+- **Mouse:** clique nas teclas do piano e mantenha pressionado para sustentar a
+  nota; solte para liberar. Arrastar com o botão pressionado muda a nota.
+  A altura do clique determina a intensidade. As setas laterais percorrem
+  o intervalo MIDI 12–108.
+- **Teclado do PC:** primeiro clique no piano para dar foco à janela. Se a DAW
+  tiver uma opção de enviar teclas ao plugin, habilite-a; atalhos capturados
+  pela própria DAW não chegam ao VST3. A sequência abaixo toca cromaticamente:
+
+  | Tecla PC | A | W | S | E | D | F | T | G | Y | H | U | J | K | O | L | P | ; | ' |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | Nota | C4 | C#4 | D4 | D#4 | E4 | F4 | F#4 | G4 | G#4 | A4 | A#4 | B4 | C5 | C#5 | D5 | D#5 | E5 | F5 |
+
+  C4 corresponde ao MIDI 60. O PC usa intensidade fixa de 80%, canal 1;
+  é possível pressionar várias teclas para acordes, até o limite de oito vozes
+  do instrumento. O alcance do PC é fixo; rolar o piano muda somente a região
+  visível. Alguns teclados físicos limitam combinações simultâneas de teclas.
+- Ao perder o foco ou fechar o editor, as notas de PC/mouse mantidas pelo editor
+  são liberadas, respeitando o release e eventual pedal sustain. O processamento
+  MIDI da DAW continua mesmo com o editor fechado.
 
 ## Compilar no GitHub (somente Windows)
 
@@ -29,7 +58,7 @@ Versão 1.0.0. C++17, JUCE 8.0.6 e Synthesis ToolKit (STK) 4.6.2.
 3. Na aba **Actions**, habilite os workflows se solicitado e abra
    **Resonanz Strings - Windows VST3** → **Run workflow**.
 4. Aguarde a execução. O workflow usa Windows Server 2022 / Visual Studio 2022 x64,
-   compila o VST3 em Release, executa os testes de DSP e só depois publica o artefato.
+   compila o VST3 em Release, executa os testes de DSP e teclado e só depois publica o artefato.
 5. Baixe o artefato **Resonanz-Strings-Windows-x64**. Extraia o ZIP do GitHub e o ZIP
    de distribuição que estiver dentro dele.
 
@@ -58,7 +87,7 @@ CMake 3.22 ou mais recente e acesso à internet. Na raiz:
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
-cmake --build build --config Release --target ResonanzStrings_VST3 ResonanzCoreTests --parallel 2
+cmake --build build --config Release --target ResonanzStrings_VST3 ResonanzCoreTests ResonanzKeyboardTests --parallel 2
 ctest --test-dir build -C Release --output-on-failure
 ```
 
@@ -71,11 +100,14 @@ Resultado:
 `StringEngine.*` concentra a modelagem; `OutputSafety.h` é independente da JUCE;
 `Tests/CoreTests.cpp` testa dados não finitos, denormals, teto, vinculação estéreo,
 recuperação, emissão dos dois instrumentos, cinco taxas, polifonia, release e sustain.
+`Tests/KeyboardTests.cpp` verifica mapeamento do PC, MIDI externo, mesclagem de
+notas da interface, acordes, canais, liberação, reset e geração de áudio.
 
 O núcleo STK opera em 44,1 kHz fixos, com interpolação linear por voz para a taxa da
 DAW: não altera o sample rate global do STK, permitindo instâncias em taxas diferentes.
 A interpolação não é um resampler band-limited; em taxas baixas pode haver aliasing.
-As alocações dos modelos ocorrem fora do callback; não há locks em processBlock.
+As alocações dos modelos ocorrem fora do callback. A integração do teclado usa
+a sincronização breve de MidiKeyboardState da JUCE para mesclar os eventos da interface.
 A troca/roubo de voz é imediato e pode produzir cliques; não é legato orquestral avançado.
 Não há reverb, MPE, round robins, instalador, assinatura digital nem DRM.
 

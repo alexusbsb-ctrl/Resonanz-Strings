@@ -24,11 +24,12 @@ bool ResonanzProcessor::isBusesLayoutSupported(const BusesLayout& layout) const 
         (layout.getMainOutputChannelSet()==juce::AudioChannelSet::mono() || layout.getMainOutputChannelSet()==juce::AudioChannelSet::stereo());
 }
 void ResonanzProcessor::prepareToPlay(double rate, int) {
+    keyboardState.reset();
     engine.prepare(rate); safety.prepare(rate);
     outputGain.reset(rate,0.02);
     outputGain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(values[6]->load()));
 }
-void ResonanzProcessor::releaseResources() { engine.reset(); safety.reset(); }
+void ResonanzProcessor::releaseResources() { engine.reset(); safety.reset(); keyboardState.reset(); }
 void ResonanzProcessor::handleMidi(const juce::MidiMessage& message) {
     const int channel=message.getChannel();
     if(message.isNoteOn()) engine.noteOn(channel,message.getNoteNumber(),message.getFloatVelocity());
@@ -57,6 +58,13 @@ void ResonanzProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::Midi
     control.vibrato=values[3]->load(); control.attack=values[4]->load(); control.release=values[5]->load();
     engine.setControls(control);
     outputGain.setTargetValue(juce::Decibels::decibelsToGain(values[6]->load()));
+    // Merge mouse/PC notes with the host MIDI stream; also update the visible keys.
+    // A zero-sample block has no valid event positions. Keep UI events for the next block.
+    if(samples>0) keyboardState.processNextMidiBuffer(midi,0,samples,true);
+    // JUCE tracks CC123, but CC120 also needs to clear the keyboard display.
+    for(const auto metadata:midi)
+        if(metadata.getMessage().isAllSoundOff())
+            keyboardState.processNextMidiEvent(juce::MidiMessage::allNotesOff(metadata.getMessage().getChannel()));
     int cursor=0;
     for(const auto metadata:midi) {
         const int position=juce::jlimit(cursor,samples,metadata.samplePosition);

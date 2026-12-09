@@ -25,6 +25,7 @@ public:
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
     juce::AudioProcessorValueTreeState parameters;
+    juce::MidiKeyboardState keyboardState;
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout makeParameters();
     void handleMidi(const juce::MidiMessage&);

@@ -46,7 +46,7 @@ juce_add_plugin(ResonanzStrings
     BUNDLE_ID "audio.resonanz.strings"
     PLUGIN_MANUFACTURER_CODE Rsnz PLUGIN_CODE Rsng
     IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE
-    IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     COPY_PLUGIN_AFTER_BUILD FALSE
     FORMATS VST3 PRODUCT_NAME "Resonanz Strings"
     VST3_CATEGORIES Instrument Synth)
@@ -55,5 +55,15 @@ target_compile_definitions(ResonanzStrings PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_compile_options(ResonanzStrings PRIVATE /fp:precise /utf-8)
-target_link_libraries(ResonanzStrings PRIVATE ResonanzCore juce::juce_audio_processors
+target_link_libraries(ResonanzStrings PRIVATE ResonanzCore juce::juce_audio_processors juce::juce_audio_utils
     PUBLIC juce::juce_recommended_config_flags)
+
+if(BUILD_TESTING)
+    juce_add_console_app(ResonanzKeyboardTests PRODUCT_NAME "Resonanz Keyboard Tests")
+    target_sources(ResonanzKeyboardTests PRIVATE Tests/KeyboardTests.cpp)
+    target_include_directories(ResonanzKeyboardTests PRIVATE Source)
+    target_compile_definitions(ResonanzKeyboardTests PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+    target_link_libraries(ResonanzKeyboardTests PRIVATE ResonanzCore juce::juce_audio_basics
+        PUBLIC juce::juce_recommended_config_flags)
+    add_test(NAME ResonanzKeyboardMidi COMMAND ResonanzKeyboardTests)
+endif()
