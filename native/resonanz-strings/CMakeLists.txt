@@ -41,7 +41,18 @@ if(BUILD_TESTING)
     target_include_directories(ResonanzDSPTests PRIVATE Source)
     add_test(NAME ResonanzDSPTests COMMAND ResonanzDSPTests)
     add_executable(ResonanzProcessorTests tests/ProcessorTests.cpp)
-    target_include_directories(ResonanzProcessorTests PRIVATE Source)
-    target_link_libraries(ResonanzProcessorTests PRIVATE ResonanzStrings juce::juce_audio_utils)
+
+    # PluginProcessor.h includes the JuceHeader.h generated for ResonanzStrings.
+    # That generated-header directory is private to the plugin target, so expose
+    # the same include directories to the standalone processor-test executable.
+    get_target_property(RESONANZ_JUCE_INCLUDE_DIRS ResonanzStrings INCLUDE_DIRECTORIES)
+    target_include_directories(ResonanzProcessorTests PRIVATE
+        Source
+        ${RESONANZ_JUCE_INCLUDE_DIRS}
+    )
+    target_link_libraries(ResonanzProcessorTests PRIVATE
+        ResonanzStrings
+        juce::juce_audio_utils
+    )
     add_test(NAME ResonanzProcessorTests COMMAND ResonanzProcessorTests)
 endif()
