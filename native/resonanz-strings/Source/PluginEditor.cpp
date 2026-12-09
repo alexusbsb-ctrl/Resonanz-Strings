@@ -13,7 +13,6 @@ ResonanzStringsEditor::ResonanzStringsEditor(ResonanzStringsProcessor& p)
     artworkView.setImage(artwork);
     artworkView.setImagePlacement(juce::RectanglePlacement::centred
                                   | juce::RectanglePlacement::onlyReduceInSize);
-    artworkView.setColour(juce::ImageComponent::backgroundColourId, palette::background);
     addAndMakeVisible(artworkView);
     theme.setColour(juce::Slider::rotarySliderFillColourId, palette::accent);
     theme.setColour(juce::Slider::rotarySliderOutlineColourId, palette::panel);
