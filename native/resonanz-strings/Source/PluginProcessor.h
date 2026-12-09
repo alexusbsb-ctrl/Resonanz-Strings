@@ -1,0 +1,39 @@
+#pragma once
+#include <JuceHeader.h>
+#include "ViolinModel.h"
+#include "OutputSafety.h"
+
+class ResonanzStringsProcessor final : public juce::AudioProcessor {
+public:
+    ResonanzStringsProcessor();
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override;
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using juce::AudioProcessor::processBlock;
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "Resonanz Strings"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 2.0; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return "Solo Violin"; }
+    void changeProgramName(int, const juce::String&) override {}
+    void getStateInformation(juce::MemoryBlock&) override;
+    void setStateInformation(const void*, int) override;
+    juce::AudioProcessorValueTreeState parameters;
+    juce::MidiKeyboardState keyboard;
+    std::atomic<float> outputPeak { 0.0f };
+private:
+    static juce::AudioProcessorValueTreeState::ParameterLayout makeParameters();
+    void handleMidi(const juce::MidiMessage&) noexcept;
+    resonanz::ViolinModel model;
+    resonanz::OutputSafety safety;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gain;
+    std::array<std::atomic<float>*, 7> values {};
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ResonanzStringsProcessor)
+};
