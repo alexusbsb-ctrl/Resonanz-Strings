@@ -14,6 +14,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout ResonanzStringsProcessor::ma
     add("damping", "String damping", 0.0f, 1.0f, 0.35f);
     add("vibrato", "Vibrato", 0.0f, 1.0f, 0.18f);
     add("output", "Output (dB)", -36.0f, 12.0f, -6.0f);
+    juce::StringArray names;
+    for (const auto& instrument : resonanz::instruments) names.add(instrument.name);
+    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { "instrument", 1 }, "Instrument", names, 0));
     return layout;
 }
 ResonanzStringsProcessor::ResonanzStringsProcessor()
@@ -21,6 +24,28 @@ ResonanzStringsProcessor::ResonanzStringsProcessor()
       parameters(*this, nullptr, "ResonanzStringsState", makeParameters()) {
     constexpr std::array<const char*, 7> ids { "pressure", "speed", "position", "body", "damping", "vibrato", "output" };
     for (std::size_t i = 0; i < ids.size(); ++i) values[i] = parameters.getRawParameterValue(ids[i]);
+    instrumentValue = parameters.getRawParameterValue("instrument");
+}
+int ResonanzStringsProcessor::getCurrentProgram() {
+    return juce::jlimit(0, resonanz::instrumentCount - 1, static_cast<int>(std::lround(instrumentValue->load())));
+}
+const juce::String ResonanzStringsProcessor::getProgramName(int index) {
+    if (index < 0 || index >= resonanz::instrumentCount) return {};
+    const auto& instrument = resonanz::instruments[static_cast<std::size_t>(index)];
+    return juce::String(instrument.family) == "CELLO" ? "Cello - " + juce::String(instrument.name) : "Violin - " + juce::String(instrument.name);
+}
+// Loading a preset selects the instrument body and recalls its knob positions.
+void ResonanzStringsProcessor::setCurrentProgram(int index) {
+    if (index < 0 || index >= resonanz::instrumentCount) return;
+    const auto& preset = resonanz::instruments[static_cast<std::size_t>(index)];
+    auto set = [this](const char* id, double value) {
+        if (auto* parameter = parameters.getParameter(id))
+            parameter->setValueNotifyingHost(parameter->convertTo0to1(static_cast<float>(value)));
+    };
+    set("instrument", index);
+    set("pressure", preset.pressure); set("speed", preset.speed); set("position", preset.position);
+    set("body", preset.body); set("damping", preset.damping); set("vibrato", preset.vibrato);
+    set("output", preset.outputDb);
 }
 bool ResonanzStringsProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     return layouts.getMainInputChannelSet().isDisabled()
@@ -28,6 +53,7 @@ bool ResonanzStringsProcessor::isBusesLayoutSupported(const BusesLayout& layouts
             || layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo());
 }
 void ResonanzStringsProcessor::prepareToPlay(double sampleRate, int) {
+    model.setInstrument(getCurrentProgram());
     model.prepare(sampleRate);
     safety.prepare(sampleRate);
     gain.reset(sampleRate, 0.020);
@@ -54,6 +80,7 @@ void ResonanzStringsProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     resonanz::Parameters p;
     p.pressure = values[0]->load(); p.speed = values[1]->load(); p.position = values[2]->load();
     p.body = values[3]->load(); p.damping = values[4]->load(); p.vibrato = values[5]->load();
+    model.setInstrument(getCurrentProgram());
     model.setParameters(p);
     const float outputDb = values[6]->load();
     gain.setTargetValue(juce::Decibels::decibelsToGain(std::isfinite(outputDb) ? juce::jlimit(-36.0f, 12.0f, outputDb) : -36.0f));

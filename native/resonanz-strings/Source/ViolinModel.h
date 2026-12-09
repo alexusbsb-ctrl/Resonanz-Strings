@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include "Instruments.h"
 
 namespace resonanz {
 constexpr double pi = 3.14159265358979323846;
@@ -55,11 +56,10 @@ public:
     int note = -1;
     std::uint64_t age = 0;
     bool held = false;
-    void prepare(double rate) noexcept {
-        sr = rate;
-        constexpr std::array<double, 6> frequencies { 275, 460, 550, 1100, 1800, 2700 };
-        constexpr std::array<double, 6> bandwidths { 35, 45, 65, 110, 180, 250 };
-        for (std::size_t i = 0; i < modes.size(); ++i) modes[i].prepare(sr, frequencies[i], bandwidths[i]);
+    void prepare(double rate, const InstrumentProfile& instrument = instruments[0]) noexcept {
+        sr = rate; profile = &instrument;
+        for (std::size_t i = 0; i < modes.size(); ++i)
+            modes[i].prepare(sr, std::min(instrument.modeFrequencies[i], sr * 0.45), instrument.modeBandwidths[i]);
         reset();
     }
     void reset() noexcept {
@@ -71,7 +71,7 @@ public:
     void start(int midiNote, double velocity, std::uint64_t stamp) noexcept {
         reset(); note = midiNote; age = stamp; held = true;
         amplitude = std::clamp(velocity, 0.0, 1.0);
-        frequency = 440.0 * std::pow(2.0, (static_cast<double>(note) - 69.0) / 12.0);
+        frequency = 440.0 * std::pow(2.0, (static_cast<double>(note + profile->transpose) - 69.0) / 12.0);
         random = 0x9e3779b9u ^ static_cast<std::uint32_t>(midiNote + 1);
     }
     void release() noexcept { held = false; }
@@ -79,24 +79,24 @@ public:
     double tick(const Parameters& p, double bend, double expression, double modulation) noexcept {
         if (!active()) return 0.0;
         const double target = held ? 1.0 : 0.0;
-        const double time = held ? 0.030 : 0.120;
+        const double time = held ? profile->attack : profile->release;
         envelope += (target - envelope) * (1.0 - std::exp(-1.0 / (time * sr)));
         if (!held && envelope < 1.0e-6) { reset(); return 0.0; }
-        phase += 2.0 * pi * 5.3 / sr;
+        phase += 2.0 * pi * profile->vibratoRate / sr;
         if (phase >= 2.0 * pi) phase -= 2.0 * pi;
-        const double vibratoCents = (p.vibrato + modulation * 0.35) * 28.0 * envelope * std::sin(phase);
-        const double pitch = std::clamp(frequency * std::pow(2.0, bend / 12.0 + vibratoCents / 1200.0), 30.0, sr * 0.12);
+        const double vibratoCents = (p.vibrato + modulation * 0.35) * profile->vibratoDepth * envelope * std::sin(phase);
+        const double pitch = std::clamp(frequency * std::pow(2.0, bend / 12.0 + vibratoCents / 1200.0), 20.0, sr * 0.12);
         const double period = sr / pitch;
         const double position = std::clamp(p.position, 0.06, 0.30);
         const double fromNut = -nut.read(period * (1.0 - position) - 0.5);
         const double bridgeSample = bridge.read(period * position - 0.5);
-        const double smoothing = 0.12 + p.damping * 0.35;
+        const double smoothing = std::clamp(0.12 + p.damping * 0.35 + profile->brightness, 0.02, 0.85);
         bridgeLow = clean((1.0 - smoothing) * bridgeSample + smoothing * bridgeLow);
-        const double loss = 0.9985 - p.damping * 0.004;
+        const double loss = std::min(0.9996, 0.9985 - p.damping * 0.004 + profile->lossOffset);
         const double fromBridge = -bridgeLow * loss;
         random ^= random << 13; random ^= random >> 17; random ^= random << 5;
         const double noise = (static_cast<double>(random) / 4294967295.0 - 0.5) * 0.0002;
-        const double bowVelocity = (0.035 + 0.18 * p.speed) * amplitude * envelope * expression;
+        const double bowVelocity = (0.035 + 0.18 * p.speed) * amplitude * envelope * expression * profile->bowGain;
         const double relative = bowVelocity + noise * envelope - (fromNut + fromBridge);
         // Stick/slip bow table: bounded nonlinear friction at the bow junction.
         const double slope = 12.0 - 10.0 * p.pressure;
@@ -104,18 +104,19 @@ public:
         const double force = relative * friction;
         bridge.write((fromNut + force) * loss);
         nut.write((fromBridge + force) * loss);
-        const double dry = bridgeSample * 1.8;
+        const double dry = bridgeSample * profile->dryGain;
         double resonant = 0.0;
-        constexpr std::array<double, 6> weights { 0.55, 0.85, 0.55, 0.40, 0.25, 0.15 };
+        const auto& weights = profile->modeWeights;
         for (std::size_t i = 0; i < modes.size(); ++i) resonant += weights[i] * modes[i].tick(dry);
         const double radiated = dry * (1.0 - 0.45 * p.body) + resonant * p.body;
         const double out = clean(radiated - dcInput + 0.995 * dcOutput);
         dcInput = radiated; dcOutput = out;
-        return out * 0.7;
+        return out * profile->outputGain;
     }
 private:
     Delay bridge, nut;
     std::array<BodyMode, 6> modes;
+    const InstrumentProfile* profile = &instruments[0];
     double sr = 48000, frequency = 440, amplitude = 0;
     double envelope = 0, bridgeLow = 0, dcInput = 0, dcOutput = 0, phase = 0;
     std::uint32_t random = 1;
@@ -124,10 +125,18 @@ class ViolinModel {
 public:
     void prepare(double rate) noexcept {
         sampleRate = std::isfinite(rate) && rate >= 8000.0 && rate <= 384000.0 ? rate : 48000.0;
-        for (auto& voice : voices) voice.prepare(sampleRate);
+        for (auto& voice : voices) voice.prepare(sampleRate, instruments[static_cast<std::size_t>(instrument)]);
         current = target; bend = 0; expression = 1; modulation = 0; sustain = false; counter = 0;
         released.fill(false);
     }
+    // Switching instrument retunes the body and silences sounding voices.
+    void setInstrument(int index) noexcept {
+        index = std::clamp(index, 0, instrumentCount - 1);
+        if (index == instrument) return;
+        instrument = index; sustain = false; released.fill(false);
+        for (auto& voice : voices) voice.prepare(sampleRate, instruments[static_cast<std::size_t>(instrument)]);
+    }
+    int getInstrument() const noexcept { return instrument; }
     void setParameters(Parameters p) noexcept {
         auto bound = [](double x, double lo, double hi, double fallback) {
             return std::isfinite(x) ? std::clamp(x, lo, hi) : fallback;
@@ -190,6 +199,7 @@ private:
     Parameters current, target;
     double sampleRate = 48000, bend = 0, expression = 1, modulation = 0;
     bool sustain = false;
+    int instrument = 0;
     std::uint64_t counter = 0;
 };
 }

@@ -33,6 +33,19 @@ ResonanzStringsEditor::ResonanzStringsEditor(ResonanzStringsProcessor& p)
     // MidiKeyboardComponent nesta versão do JUCE não oferece setTooltip().
     keyboard.setColour(juce::MidiKeyboardComponent::keyDownOverlayColourId, palette::accent.withAlpha(0.65f));
     addAndMakeVisible(keyboard);
+    for (int i = 0; i < p.getNumPrograms(); ++i) {
+        if (i == 4) preset.addSeparator();
+        preset.addItem(p.getProgramName(i), i + 1);
+    }
+    preset.setColour(juce::ComboBox::backgroundColourId, palette::panel);
+    preset.setColour(juce::ComboBox::textColourId, palette::text);
+    preset.setColour(juce::ComboBox::outlineColourId, palette::accent.withAlpha(0.5f));
+    preset.setTooltip("Preset");
+    preset.onChange = [this] {
+        const int index = preset.getSelectedId() - 1;
+        if (index >= 0 && index != processor.getCurrentProgram()) processor.setCurrentProgram(index);
+    };
+    addAndMakeVisible(preset);
     level.setJustificationType(juce::Justification::centredRight);
     level.setColour(juce::Label::textColourId, palette::safe); addAndMakeVisible(level);
     setResizable(true, true); setResizeLimits(700, 440, 1120, 680);
@@ -45,7 +58,8 @@ void ResonanzStringsEditor::paint(juce::Graphics& g) {
     g.setColour(palette::text); g.setFont(juce::FontOptions(32.0f));
     g.drawText("Resonanz Strings", 44, 27, getWidth() - 72, 42, juce::Justification::centredLeft);
     g.setColour(palette::muted); g.setFont(juce::FontOptions(13.0f));
-    g.drawText("VIOLIN  /  PHYSICAL MODEL", 46, 73, 400, 22, juce::Justification::centredLeft);
+    const auto& instrument = resonanz::instruments[static_cast<std::size_t>(processor.getCurrentProgram())];
+    g.drawText(juce::String(instrument.family) + "  /  PHYSICAL MODEL", 46, 73, 400, 22, juce::Justification::centredLeft);
     g.setColour(palette::panel); g.drawHorizontalLine(118, 28.0f, static_cast<float>(getWidth() - 28));
     g.setColour(palette::muted); g.setFont(juce::FontOptions(12.0f));
     g.drawText("PLAY WITH MOUSE  /  MIDI CONTROLLER", 30, getHeight() - 132, 330, 24, juce::Justification::centredLeft);
@@ -62,9 +76,16 @@ void ResonanzStringsEditor::resized() {
         knobs[i].setBounds(x + 3, top + 8, width - 6, height);
     }
     keyboard.setBounds(28, getHeight() - 101, getWidth() - 56, 76);
-    level.setBounds(getWidth() - 230, 42, 198, 28);
+    level.setBounds(getWidth() - 230, 24, 198, 24);
+    preset.setBounds(getWidth() - 330, 64, 298, 28);
 }
 void ResonanzStringsEditor::timerCallback() {
+    const int program = processor.getCurrentProgram();
+    if (program != shownProgram) {
+        shownProgram = program;
+        preset.setSelectedId(program + 1, juce::dontSendNotification);
+        repaint();
+    }
     peak = std::max(processor.outputPeak.load(std::memory_order_relaxed), peak * 0.85f);
     level.setText(peak > 0.00001f ? juce::String(juce::Decibels::gainToDecibels(peak), 1) + " dBFS" : "— dBFS", juce::dontSendNotification);
 }

@@ -4,6 +4,7 @@
 #include <limits>
 #include <stdexcept>
 #include <vector>
+#include <string>
 #include <memory>
 #include <string>
 
@@ -113,10 +114,51 @@ void sustainAndRetrigger() {
     for (int i = 0; i < 144000; ++i) { const double x = model->tick(); if (i > 140000) retriggeredEnergy += x * x; }
     require(retriggeredEnergy > 1e-5, "Releasing sustain must not stop a newly held retriggered note");
 }
+// Every preset must sound, stay bounded and stop; cellos must sit an octave lower with a heavier low end.
+double lowBandRatio(int instrument, int note, double& pitch) {
+    const double rate = 48000;
+    auto model = std::make_unique<resonanz::ViolinModel>();
+    resonanz::Parameters p; p.vibrato = 0; model->setParameters(p);
+    model->prepare(rate); model->setInstrument(instrument); model->noteOn(note, 0.8);
+    std::vector<double> signal;
+    for (int i = 0; i < 48000; ++i) { const double x = model->tick(); require(std::isfinite(x) && std::abs(x) < 4.0, "Preset output must stay finite and bounded"); signal.push_back(x); }
+    double low = 0, total = 0, lp = 0;
+    const double a = 1.0 - std::exp(-2.0 * resonanz::pi * 300.0 / rate);
+    for (std::size_t i = 24000; i < signal.size(); ++i) { lp += (signal[i] - lp) * a; low += lp * lp; total += signal[i] * signal[i]; }
+    require(total / 24000 > 1e-7, "Every preset must produce audible energy");
+    double best = -2; int bestLag = 1;
+    for (int lag = 40; lag <= 1200; ++lag) {
+        double cross = 0, e1 = 0, e2 = 0;
+        for (std::size_t i = 24000; i + static_cast<std::size_t>(lag) < 40000; ++i) {
+            cross += signal[i] * signal[i + lag]; e1 += signal[i] * signal[i]; e2 += signal[i + lag] * signal[i + lag];
+        }
+        const double c = cross / std::sqrt(std::max(1e-30, e1 * e2));
+        if (c > best + 0.02) { best = c; bestLag = lag; }
+    }
+    pitch = rate / bestLag;
+    model->allNotesOff();
+    for (int i = 0; i < 400000; ++i) model->tick();
+    require(model->tick() == 0.0, "Released preset voices must stop");
+    return low / total;
+}
+void instrumentPresets() {
+    require(resonanz::instrumentCount == 8, "Original violin + 3 violins + 4 cellos");
+    double violinPitch = 0;
+    const double violinLow = lowBandRatio(0, 57, violinPitch);
+    for (int i = 0; i < resonanz::instrumentCount; ++i) {
+        double pitch = 0; const double low = lowBandRatio(i, 57, pitch);
+        const bool cello = std::string(resonanz::instruments[static_cast<std::size_t>(i)].family) == "CELLO";
+        std::cout << resonanz::instruments[static_cast<std::size_t>(i)].name << ": A3 key -> " << pitch << " Hz, low-band " << low << '\n';
+        if (cello) {
+            require(pitch > 100 && pitch < 120, "Cello presets must play the A3 key as A2 (110 Hz)");
+            require(low > violinLow * 1.3, "Cello presets must carry more low-frequency weight than the violin");
+        } else require(pitch > 205 && pitch < 235, "Violin presets must play the A3 key at 220 Hz");
+    }
+}
 int main() {
     try {
         nanProtection(); denormalProtection(); limiterAndClipper();
-        physicalModelSoundAndPitch(); extremeControlsAndRelease(); sustainAndRetrigger();
+        physicalModelSoundAndPitch(); instrumentPresets(); extremeControlsAndRelease(); sustainAndRetrigger();
         std::cout << "PASS: NaN, denormals, limiter/clipper, pitch, sample rates, extreme controls and tails\n";
         return 0;
     } catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }

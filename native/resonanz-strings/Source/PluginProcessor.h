@@ -24,10 +24,10 @@ public:
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 2.0; }
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return "Solo Violin"; }
+    int getNumPrograms() override { return resonanz::instrumentCount; }
+    int getCurrentProgram() override;
+    void setCurrentProgram(int index) override;
+    const juce::String getProgramName(int index) override;
     void changeProgramName(int, const juce::String&) override {}
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
@@ -41,5 +41,6 @@ private:
     resonanz::OutputSafety safety;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gain;
     std::array<std::atomic<float>*, 7> values {};
+    std::atomic<float>* instrumentValue = nullptr;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ResonanzStringsProcessor)
 };
