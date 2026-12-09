@@ -21,3 +21,11 @@
 - Assinatura digital e definição da licença do código original.
 
 O ZIP é um projeto fonte completo com fluxo de compilação preparado; não contém um VST3 pré-compilado nem uma garantia de realismo acústico. O teste do limiter é de pico de amostra, não true-peak.
+
+
+## Revisão da interface (correção solicitada)
+
+- A arte incorporada agora é exibida por `juce::ImageComponent`, com proporção preservada e sem depender do desenho manual em `paint()`.
+- O seletor de presets é inicializado explicitamente com o programa ativo; os oito nomes continuam sendo adicionados a partir de `getNumPrograms()` e `getProgramName()`.
+- O layout foi reorganizado para dar uma área própria à arte, ao seletor e aos controles.
+- Esta revisão foi verificada estaticamente no código-fonte e no conteúdo do ZIP. A compilação MSVC/Windows e a abertura em uma DAW ainda precisam ser executadas no GitHub Actions/Windows.

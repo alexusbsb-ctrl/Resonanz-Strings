@@ -6,8 +6,15 @@ const juce::Colour muted { 0xffa8adb3 }, accent { 0xffc45566 }, safe { 0xff80c8a
 }
 ResonanzStringsEditor::ResonanzStringsEditor(ResonanzStringsProcessor& p)
     : AudioProcessorEditor(&p), processor(p), keyboard(p.keyboard, juce::MidiKeyboardComponent::horizontalKeyboard) {
-    artwork = juce::ImageCache::getFromMemory(BinaryData::ResonanzStringsArtwork_png,
-                                               BinaryData::ResonanzStringsArtwork_pngSize);
+    // Render the embedded artwork as a real JUCE child component. This avoids
+    // relying on a custom paint path and keeps the complete 16:9 artwork visible.
+    const auto artwork = juce::ImageCache::getFromMemory(BinaryData::ResonanzStringsArtwork_png,
+                                                          BinaryData::ResonanzStringsArtwork_pngSize);
+    artworkView.setImage(artwork);
+    artworkView.setImagePlacement(juce::RectanglePlacement::centred
+                                  | juce::RectanglePlacement::onlyReduceInSize);
+    artworkView.setColour(juce::ImageComponent::backgroundColourId, palette::background);
+    addAndMakeVisible(artworkView);
     theme.setColour(juce::Slider::rotarySliderFillColourId, palette::accent);
     theme.setColour(juce::Slider::rotarySliderOutlineColourId, palette::panel);
     theme.setColour(juce::Slider::thumbColourId, palette::text);
@@ -45,6 +52,13 @@ ResonanzStringsEditor::ResonanzStringsEditor(ResonanzStringsProcessor& p)
     preset.setColour(juce::ComboBox::outlineColourId, palette::accent.withAlpha(0.5f));
     preset.setTooltip("Preset: 4 violinos + 4 cellos");
     preset.setTextWhenNothingSelected("Escolha um preset");
+    preset.setJustificationType(juce::Justification::centredLeft);
+    preset.setSelectedId(p.getCurrentProgram() + 1, juce::dontSendNotification);
+    presetLabel.setText("INSTRUMENTO / PRESET", juce::dontSendNotification);
+    presetLabel.setJustificationType(juce::Justification::centredLeft);
+    presetLabel.setColour(juce::Label::textColourId, palette::muted);
+    presetLabel.setFont(juce::FontOptions(12.0f).withStyle("Bold"));
+    addAndMakeVisible(presetLabel);
     preset.onChange = [this] {
         const int index = preset.getSelectedId() - 1;
         if (index >= 0 && index != processor.getCurrentProgram()) processor.setCurrentProgram(index);
@@ -69,35 +83,14 @@ ResonanzStringsEditor::ResonanzStringsEditor(ResonanzStringsProcessor& p)
     };
     level.setJustificationType(juce::Justification::centredRight);
     level.setColour(juce::Label::textColourId, palette::safe); addAndMakeVisible(level);
-    setResizable(true, true); setResizeLimits(820, 700, 1120, 900);
-    setSize(900, 760); startTimerHz(24);
+    setResizable(true, true); setResizeLimits(820, 820, 1200, 1100);
+    setSize(1000, 900); startTimerHz(24);
 }
 ResonanzStringsEditor::~ResonanzStringsEditor() { stopTimer(); setLookAndFeel(nullptr); }
 void ResonanzStringsEditor::paint(juce::Graphics& g) {
     g.fillAll(palette::background);
-
-    // Main product artwork is embedded in the VST3 binary via JUCE BinaryData.
-    const juce::Rectangle<int> banner(28, 18, getWidth() - 56, 292);
     g.setColour(palette::panel);
-    g.fillRoundedRectangle(banner.toFloat(), 8.0f);
-    if (artwork.isValid()) {
-        const int sourceWidth = artwork.getWidth();
-        const int sourceHeight = juce::jmin(artwork.getHeight(),
-            juce::roundToInt(static_cast<float>(sourceWidth) * banner.getHeight() / banner.getWidth()));
-        const int sourceY = juce::jmax(0, (artwork.getHeight() - sourceHeight) / 2);
-        g.saveState();
-        g.reduceClipRegion(banner);
-        g.drawImage(artwork, banner.getX(), banner.getY(), banner.getWidth(), banner.getHeight(),
-                    0, sourceY, sourceWidth, sourceHeight);
-        g.restoreState();
-    } else {
-        g.setColour(palette::text);
-        g.setFont(juce::FontOptions(30.0f));
-        g.drawText("Resonanz Strings", banner, juce::Justification::centred);
-    }
-
-    g.setColour(palette::panel);
-    g.drawHorizontalLine(392, 28.0f, static_cast<float>(getWidth() - 28));
+    g.drawHorizontalLine(482, 28.0f, static_cast<float>(getWidth() - 28));
     g.setColour(palette::muted);
     g.setFont(juce::FontOptions(12.0f));
     const auto& instrument = resonanz::instruments[static_cast<std::size_t>(processor.getCurrentProgram())];
@@ -108,20 +101,28 @@ void ResonanzStringsEditor::paint(juce::Graphics& g) {
                230, 20, juce::Justification::centredRight);
 }
 void ResonanzStringsEditor::resized() {
+    const int imageY = 18;
+    const int imageHeight = 380;
+    artworkView.setBounds(28, imageY, getWidth() - 56, imageHeight);
+
+    const int rowY = imageY + imageHeight + 12;
+    presetLabel.setBounds(28, rowY, 190, 30);
+    previous.setBounds(getWidth() - 420, rowY, 32, 30);
+    preset.setBounds(getWidth() - 384, rowY, 300, 30);
+    next.setBounds(getWidth() - 80, rowY, 32, 30);
+    showInDaw.setBounds(getWidth() - 420, rowY + 36, 372, 22);
+
+    const int top = rowY + 92;
+    const int keyboardY = getHeight() - 96;
     const int width = (getWidth() - 56) / 7;
-    const int top = 448;
-    const int knobHeight = juce::jmax(120, getHeight() - 560);
+    const int knobHeight = juce::jmax(90, keyboardY - top - 38);
     for (std::size_t i = 0; i < knobs.size(); ++i) {
         const int x = 28 + static_cast<int>(i) * width;
         labels[i].setBounds(x, top - 22, width, 24);
-        knobs[i].setBounds(x + 3, top + 8, width - 6, knobHeight);
+        knobs[i].setBounds(x + 3, top + 4, width - 6, knobHeight);
     }
-    keyboard.setBounds(28, getHeight() - 96, getWidth() - 56, 72);
-    level.setBounds(30, 320, 220, 22);
-    previous.setBounds(getWidth() - 420, 316, 32, 30);
-    preset.setBounds(getWidth() - 384, 316, 300, 30);
-    next.setBounds(getWidth() - 80, 316, 32, 30);
-    showInDaw.setBounds(getWidth() - 420, 352, 372, 22);
+    keyboard.setBounds(28, keyboardY, getWidth() - 56, 72);
+    level.setBounds(30, getHeight() - 126, 220, 22);
 }
 void ResonanzStringsEditor::step(int delta) {
     const int count = processor.getNumPrograms();
