@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ResonanzStrings VERSION 1.2.0 LANGUAGES CXX)
+project(ResonanzStrings VERSION 1.2.1 LANGUAGES CXX)
 if(NOT WIN32)
     message(FATAL_ERROR "Resonanz Strings VST3 supports Windows only. Run the portable DSP tests directly with a C++17 compiler.")
 endif()

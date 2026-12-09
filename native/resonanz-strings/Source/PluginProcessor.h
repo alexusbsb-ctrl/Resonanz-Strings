@@ -31,6 +31,7 @@ public:
     void changeProgramName(int, const juce::String&) override {}
     // Writes one .vstpreset per instrument into Documents/VST3 Presets so the DAW browser lists them.
     int exportDawPresets(juce::File& folder);
+    static juce::File dawPresetFolder();
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
     juce::AudioProcessorValueTreeState parameters;
@@ -38,6 +39,8 @@ public:
     std::atomic<float> outputPeak { 0.0f };
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout makeParameters();
+    juce::MemoryBlock presetState(int index);
+    void installDawPresetsIfMissing();
     void handleMidi(const juce::MidiMessage&) noexcept;
     resonanz::ViolinModel model;
     resonanz::OutputSafety safety;

@@ -26,6 +26,7 @@ ResonanzStringsProcessor::ResonanzStringsProcessor()
     constexpr std::array<const char*, 7> ids { "pressure", "speed", "position", "body", "damping", "vibrato", "output" };
     for (std::size_t i = 0; i < ids.size(); ++i) values[i] = parameters.getRawParameterValue(ids[i]);
     instrumentValue = parameters.getRawParameterValue("instrument");
+    installDawPresetsIfMissing();
 }
 int ResonanzStringsProcessor::getCurrentProgram() {
     return juce::jlimit(0, resonanz::instrumentCount - 1, static_cast<int>(std::lround(instrumentValue->load())));
@@ -120,18 +121,37 @@ void ResonanzStringsProcessor::setStateInformation(const void* data, int size) {
     if (auto xml = getXmlFromBinary(data, size))
         if (xml->hasTagName(parameters.state.getType())) parameters.replaceState(juce::ValueTree::fromXml(*xml));
 }
+juce::File ResonanzStringsProcessor::dawPresetFolder() {
+    // Per-user VST3 preset location that hosts scan: Documents/VST3 Presets/<Vendor>/<Plugin>.
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+        .getChildFile("VST3 Presets").getChildFile(JucePlugin_Manufacturer).getChildFile(JucePlugin_Name);
+}
+// Builds a preset's state from the live state tree without touching the host-visible parameters.
+juce::MemoryBlock ResonanzStringsProcessor::presetState(int index) {
+    const auto& preset = resonanz::instruments[static_cast<std::size_t>(index)];
+    auto state = parameters.copyState();
+    auto put = [&state](const char* id, double value) {
+        auto child = state.getChildWithProperty("id", id);
+        if (! child.isValid()) { child = juce::ValueTree("PARAM"); child.setProperty("id", id, nullptr); state.appendChild(child, nullptr); }
+        child.setProperty("value", value, nullptr);
+    };
+    put("instrument", index);
+    put("pressure", preset.pressure); put("speed", preset.speed); put("position", preset.position);
+    put("body", preset.body); put("damping", preset.damping); put("vibrato", preset.vibrato);
+    put("output", preset.outputDb);
+    juce::MemoryBlock data;
+    if (auto xml = state.createXml()) copyXmlToBinary(*xml, data);
+    return data;
+}
 int ResonanzStringsProcessor::exportDawPresets(juce::File& folder) {
-    folder = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
-                 .getChildFile("VST3 Presets").getChildFile(JucePlugin_Manufacturer).getChildFile(JucePlugin_Name);
+    folder = dawPresetFolder();
     if (! folder.createDirectory()) return 0;
     // JUCE VST3 component class ID: ABCDEF01 9182FAEB <manufacturer code> <plugin code>.
     const auto classId = (juce::String("ABCDEF019182FAEB") + juce::String::toHexString((juce::uint32) JucePlugin_ManufacturerCode).paddedLeft('0', 8)
                           + juce::String::toHexString((juce::uint32) JucePlugin_PluginCode).paddedLeft('0', 8)).toUpperCase();
-    juce::MemoryBlock original; getStateInformation(original);
     int written = 0;
     for (int i = 0; i < resonanz::instrumentCount; ++i) {
-        setCurrentProgram(i);
-        juce::MemoryBlock state; getStateInformation(state);
+        const auto state = presetState(i);
         juce::MemoryOutputStream out;
         out.write("VST3", 4); out.writeInt(1); out.write(classId.toRawUTF8(), 32);
         const juce::int64 dataOffset = 48, listOffset = dataOffset + (juce::int64) state.getSize();
@@ -139,10 +159,20 @@ int ResonanzStringsProcessor::exportDawPresets(juce::File& folder) {
         out.write(state.getData(), state.getSize());
         out.write("List", 4); out.writeInt(1);
         out.write("Comp", 4); out.writeInt64(dataOffset); out.writeInt64((juce::int64) state.getSize());
-        auto file = folder.getChildFile(juce::File::createLegalFileName(getProgramName(i)) + ".vstpreset");
+        folder.getChildFile(juce::File::createLegalFileName(getProgramName(i)) + ".vstpreset").deleteFile(); // old unnumbered name
+        auto file = folder.getChildFile(juce::String(i + 1).paddedLeft('0', 2) + " - "
+                                        + juce::File::createLegalFileName(getProgramName(i)) + ".vstpreset");
         if (file.replaceWithData(out.getData(), out.getDataSize())) ++written;
     }
-    setStateInformation(original.getData(), (int) original.getSize());
     return written;
+}
+// Installs the 8 factory presets automatically the first time the plugin loads, so the
+// DAW preset browser lists them without the user having to press any button.
+void ResonanzStringsProcessor::installDawPresetsIfMissing() {
+    static std::atomic<bool> done { false };
+    if (done.exchange(true)) return;
+    const auto folder = dawPresetFolder();
+    if (folder.findChildFiles(juce::File::findFiles, false, "*.vstpreset").size() >= resonanz::instrumentCount) return;
+    juce::File target; exportDawPresets(target);
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new ResonanzStringsProcessor(); }
