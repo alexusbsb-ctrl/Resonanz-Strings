@@ -1,19 +1,10 @@
 #include "PluginEditor.h"
-#include <BinaryData.h>
 namespace palette {
 const juce::Colour background { 0xff17191b }, panel { 0xff25282b }, text { 0xfff0f1f2 };
 const juce::Colour muted { 0xffa8adb3 }, accent { 0xffc45566 }, safe { 0xff80c8ad };
 }
 ResonanzStringsEditor::ResonanzStringsEditor(ResonanzStringsProcessor& p)
     : AudioProcessorEditor(&p), processor(p), keyboard(p.keyboard, juce::MidiKeyboardComponent::horizontalKeyboard) {
-    // Render the embedded artwork as a real JUCE child component. This avoids
-    // relying on a custom paint path and keeps the complete 16:9 artwork visible.
-    const auto artwork = juce::ImageCache::getFromMemory(BinaryData::ResonanzStringsArtwork_png,
-                                                          BinaryData::ResonanzStringsArtwork_pngSize);
-    artworkView.setImage(artwork);
-    artworkView.setImagePlacement(juce::RectanglePlacement::centred
-                                  | juce::RectanglePlacement::onlyReduceInSize);
-    addAndMakeVisible(artworkView);
     theme.setColour(juce::Slider::rotarySliderFillColourId, palette::accent);
     theme.setColour(juce::Slider::rotarySliderOutlineColourId, palette::panel);
     theme.setColour(juce::Slider::thumbColourId, palette::text);
@@ -82,14 +73,14 @@ ResonanzStringsEditor::ResonanzStringsEditor(ResonanzStringsProcessor& p)
     };
     level.setJustificationType(juce::Justification::centredRight);
     level.setColour(juce::Label::textColourId, palette::safe); addAndMakeVisible(level);
-    setResizable(true, true); setResizeLimits(820, 820, 1200, 1100);
-    setSize(1000, 900); startTimerHz(24);
+    setResizable(true, true); setResizeLimits(820, 440, 1200, 700);
+    setSize(1000, 510); startTimerHz(24);
 }
 ResonanzStringsEditor::~ResonanzStringsEditor() { stopTimer(); setLookAndFeel(nullptr); }
 void ResonanzStringsEditor::paint(juce::Graphics& g) {
     g.fillAll(palette::background);
     g.setColour(palette::panel);
-    g.drawHorizontalLine(482, 28.0f, static_cast<float>(getWidth() - 28));
+    g.drawHorizontalLine(90, 28.0f, static_cast<float>(getWidth() - 28));
     g.setColour(palette::muted);
     g.setFont(juce::FontOptions(12.0f));
     const auto& instrument = resonanz::instruments[static_cast<std::size_t>(processor.getCurrentProgram())];
@@ -100,11 +91,7 @@ void ResonanzStringsEditor::paint(juce::Graphics& g) {
                230, 20, juce::Justification::centredRight);
 }
 void ResonanzStringsEditor::resized() {
-    const int imageY = 18;
-    const int imageHeight = 380;
-    artworkView.setBounds(28, imageY, getWidth() - 56, imageHeight);
-
-    const int rowY = imageY + imageHeight + 12;
+    const int rowY = 18;
     presetLabel.setBounds(28, rowY, 190, 30);
     previous.setBounds(getWidth() - 420, rowY, 32, 30);
     preset.setBounds(getWidth() - 384, rowY, 300, 30);

@@ -11,7 +11,6 @@ private:
     void timerCallback() override;
     ResonanzStringsProcessor& processor;
     juce::LookAndFeel_V4 theme;
-    juce::ImageComponent artworkView;
     juce::Label presetLabel;
     juce::MidiKeyboardComponent keyboard;
     std::array<juce::Slider, 7> knobs;
