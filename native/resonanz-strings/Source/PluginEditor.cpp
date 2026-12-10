@@ -80,6 +80,10 @@ ResonanzStringsEditor::~ResonanzStringsEditor() { stopTimer(); setLookAndFeel(nu
 void ResonanzStringsEditor::paint(juce::Graphics& g) {
     g.fillAll(palette::background);
     g.setColour(palette::panel);
+    g.setColour(palette::safe);
+    g.setFont(juce::FontOptions(28.0f, juce::Font::bold));
+    g.drawText("Resonanz Strings", 28, 50, 360, 36, juce::Justification::centredLeft);
+    g.setColour(palette::panel);
     g.drawHorizontalLine(90, 28.0f, static_cast<float>(getWidth() - 28));
     g.setColour(palette::muted);
     g.setFont(juce::FontOptions(12.0f));
